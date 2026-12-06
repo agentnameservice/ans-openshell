@@ -243,43 +243,90 @@ func (s *Service) EvaluateHttpRequest(ctx context.Context, //nolint:revive,stati
 
 func (s *Service) evaluate(ctx context.Context, req *middlewarev1.HttpRequestEvaluation) *middlewarev1.HttpRequestResult {
 	out := &outcome{}
-	if phase := req.GetPhase(); phase != middlewarev1.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS {
-		return out.deny(&denial{ReasonUnsupportedPhase, "phase " + phase.String() + " is not bound; only PRE_CREDENTIALS is"})
-	}
-	if d := checkCaller(ctx, req.GetContext().GetSandboxId(), s.cfg.RequireAuthenticatedCaller); d != nil {
+	plan, d := s.decideHead(ctx, headInput{
+		phase: req.GetPhase(), reqCtx: req.GetContext(), config: req.GetConfig(), target: req.GetTarget(),
+	}, out)
+	if d != nil {
 		return out.deny(d)
 	}
-	policy, err := s.parsePolicy(req.GetConfig())
-	if err != nil {
-		return out.deny(&denial{ReasonPolicyInvalid, "policy config: " + err.Error()})
+	if d = s.signBody(ctx, plan, req.GetBody(), out); d != nil {
+		return out.deny(d)
 	}
-	method, target, err := requestTarget(req.GetTarget())
+	return out.allow()
+}
+
+const rewriteUnsupportedReason = "credential placeholders in a signed body or path require signing after credential rewriting"
+
+// headInput is what a request decision reads before the body arrives.
+type headInput struct {
+	phase  middlewarev1.SupervisorMiddlewarePhase
+	reqCtx *middlewarev1.RequestContext
+	config *structpb.Struct
+	target *middlewarev1.HttpRequestTarget
+}
+
+// signPlan is what an admitted request still needs once its body is known: id
+// signs method and url. The zero plan signs nothing.
+type signPlan struct {
+	id          *identity.Identity
+	method, url string
+}
+
+func (p signPlan) signs() bool { return p.id != nil }
+
+// decideHead admits or denies a request from its head alone. It records
+// findings, metadata and a strip policy's header removals in out, and keeps
+// the destination finding there on a denial. A strip policy and a denial
+// return the zero plan.
+func (s *Service) decideHead(ctx context.Context, in headInput, out *outcome) (signPlan, *denial) {
+	if in.phase != middlewarev1.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS {
+		return signPlan{}, &denial{ReasonUnsupportedPhase, "phase " + in.phase.String() + " is not bound; only PRE_CREDENTIALS is"}
+	}
+	sandboxID := in.reqCtx.GetSandboxId()
+	if d := checkCaller(ctx, sandboxID, s.cfg.RequireAuthenticatedCaller); d != nil {
+		return signPlan{}, d
+	}
+	policy, err := s.parsePolicy(in.config)
 	if err != nil {
-		return out.deny(&denial{ReasonTargetInvalid, err.Error()})
+		return signPlan{}, &denial{ReasonPolicyInvalid, "policy config: " + err.Error()}
+	}
+	method, url, err := requestTarget(in.target)
+	if err != nil {
+		return signPlan{}, &denial{ReasonTargetInvalid, err.Error()}
 	}
 	if policy.DestinationPolicy != vetting.ModeOff {
-		if d := s.vetDestination(ctx, policy.DestinationPolicy, req.GetTarget().GetHost(), out); d != nil {
-			return out.deny(d)
+		if d := s.vetDestination(ctx, policy.DestinationPolicy, in.target.GetHost(), out); d != nil {
+			return signPlan{}, d
 		}
 	}
 	if policy.Mode == ModeStrip {
 		out.strip()
-		return out.allow()
+		return signPlan{}, nil
 	}
 	id, ok := s.ids.Identity(policy.Identity)
 	if !ok {
-		return out.deny(&denial{ReasonIdentityUnknown, fmt.Sprintf("identity %q is not configured", policy.Identity)})
+		return signPlan{}, &denial{ReasonIdentityUnknown, fmt.Sprintf("identity %q is not configured", policy.Identity)}
 	}
-	if !s.authz.Allows(req.GetContext().GetSandboxId(), policy.Identity) {
-		return out.deny(&denial{ReasonIdentityUnauthorized, "sandbox is not authorized to use the selected identity"})
+	if !s.authz.Allows(sandboxID, policy.Identity) {
+		return signPlan{}, &denial{ReasonIdentityUnauthorized, "sandbox is not authorized to use the selected identity"}
 	}
-	if containsCredentialMarker(req.GetBody()) || containsCredentialMarker([]byte(req.GetTarget().GetPath())) {
-		return out.deny(&denial{ReasonRequestRewriteUnsupported, "credential placeholders in a signed body or path require signing after credential rewriting"})
+	if containsCredentialMarker([]byte(in.target.GetPath())) {
+		return signPlan{}, &denial{ReasonRequestRewriteUnsupported, rewriteUnsupportedReason}
 	}
-	if d := s.attach(ctx, id, method, target, req.GetBody(), out); d != nil {
-		return out.deny(d)
+	return signPlan{id: id, method: method, url: url}, nil
+}
+
+// signBody signs the request admitted by plan, binding body, and records the
+// identity header writes in out. A plan that signs nothing leaves the body
+// unread. A denial records nothing.
+func (s *Service) signBody(ctx context.Context, plan signPlan, body []byte, out *outcome) *denial {
+	if !plan.signs() {
+		return nil
 	}
-	return out.allow()
+	if containsCredentialMarker(body) {
+		return &denial{ReasonRequestRewriteUnsupported, rewriteUnsupportedReason}
+	}
+	return s.attach(ctx, plan.id, plan.method, plan.url, body, out)
 }
 
 // denialLevel separates expected policy outcomes (INFO) from denials that mean
