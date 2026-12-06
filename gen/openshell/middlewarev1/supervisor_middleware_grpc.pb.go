@@ -33,15 +33,19 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // SupervisorMiddleware discovers and configures one operator-run middleware.
-// It evaluates HTTP requests and WebSocket messages before credentials.
-// Phase-specific services share the same registration.
+// It evaluates legacy HTTP requests and WebSocket messages.
+// Hook-specific services share the same registration and endpoint.
 type SupervisorMiddlewareClient interface {
 	// Describe returns the service manifest and declared bindings.
 	Describe(ctx context.Context, in *MiddlewareDescribeRequest, opts ...grpc.CallOption) (*MiddlewareManifest, error)
 	// ValidateConfig checks service-specific configuration for one binding.
 	ValidateConfig(ctx context.Context, in *ValidateConfigRequest, opts ...grpc.CallOption) (*ValidateConfigResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy HTTP hooks, removed in 0.2.0. Use
+	// HttpHooks.EvaluateHttpRequestHook.
 	// EvaluateHttpRequest returns an allow, deny, or mutation decision for one
-	// buffered HTTP request.
+	// buffered HTTP request. OpenShell calls it for the HTTP_REQUEST bindings of
+	// a service that does not require the HTTP hooks capability.
 	EvaluateHttpRequest(ctx context.Context, in *HttpRequestEvaluation, opts ...grpc.CallOption) (*HttpRequestResult, error)
 	// EvaluateWebSocketSession opens one ordered, phase-specific stream for a
 	// single middleware stage and WebSocket upgrade attempt. The current
@@ -81,6 +85,7 @@ func (c *supervisorMiddlewareClient) ValidateConfig(ctx context.Context, in *Val
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *supervisorMiddlewareClient) EvaluateHttpRequest(ctx context.Context, in *HttpRequestEvaluation, opts ...grpc.CallOption) (*HttpRequestResult, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HttpRequestResult)
@@ -109,15 +114,19 @@ type SupervisorMiddleware_EvaluateWebSocketSessionClient = grpc.BidiStreamingCli
 // for forward compatibility.
 //
 // SupervisorMiddleware discovers and configures one operator-run middleware.
-// It evaluates HTTP requests and WebSocket messages before credentials.
-// Phase-specific services share the same registration.
+// It evaluates legacy HTTP requests and WebSocket messages.
+// Hook-specific services share the same registration and endpoint.
 type SupervisorMiddlewareServer interface {
 	// Describe returns the service manifest and declared bindings.
 	Describe(context.Context, *MiddlewareDescribeRequest) (*MiddlewareManifest, error)
 	// ValidateConfig checks service-specific configuration for one binding.
 	ValidateConfig(context.Context, *ValidateConfigRequest) (*ValidateConfigResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy HTTP hooks, removed in 0.2.0. Use
+	// HttpHooks.EvaluateHttpRequestHook.
 	// EvaluateHttpRequest returns an allow, deny, or mutation decision for one
-	// buffered HTTP request.
+	// buffered HTTP request. OpenShell calls it for the HTTP_REQUEST bindings of
+	// a service that does not require the HTTP hooks capability.
 	EvaluateHttpRequest(context.Context, *HttpRequestEvaluation) (*HttpRequestResult, error)
 	// EvaluateWebSocketSession opens one ordered, phase-specific stream for a
 	// single middleware stage and WebSocket upgrade attempt. The current
@@ -263,6 +272,162 @@ var SupervisorMiddleware_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
+	HttpHooks_EvaluateHttpRequestHook_FullMethodName  = "/openshell.middleware.v1.HttpHooks/EvaluateHttpRequestHook"
+	HttpHooks_EvaluateHttpResponseHook_FullMethodName = "/openshell.middleware.v1.HttpHooks/EvaluateHttpResponseHook"
+)
+
+// HttpHooksClient is the client API for HttpHooks service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// HttpHooks evaluates HTTP messages for one operator-run middleware.
+// It shares SupervisorMiddleware's registration, discovery, configuration, and
+// endpoint. Each invocation serves one binding phase, carried in its preflight.
+type HttpHooksClient interface {
+	// HTTP hooks for requests. OpenShell calls it for the HTTP_REQUEST
+	// bindings of a service whose manifest lists
+	// openshell.supervisor-middleware.http-hooks in
+	// extension.required_capabilities. Peers that predate HTTP hooks
+	// reject such a service at Describe. One stream per request and middleware
+	// stage. The first event is a request preflight.
+	EvaluateHttpRequestHook(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[HttpRequestHookEvent, HttpRequestHookResult], error)
+	// HTTP hooks for responses, for the HTTP_RESPONSE bindings of a
+	// service that requires the HTTP hooks capability. One stream per
+	// response and middleware stage. The first event is a preflight of the
+	// response head.
+	EvaluateHttpResponseHook(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[HttpResponseHookEvent, HttpResponseHookResult], error)
+}
+
+type httpHooksClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewHttpHooksClient(cc grpc.ClientConnInterface) HttpHooksClient {
+	return &httpHooksClient{cc}
+}
+
+func (c *httpHooksClient) EvaluateHttpRequestHook(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[HttpRequestHookEvent, HttpRequestHookResult], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &HttpHooks_ServiceDesc.Streams[0], HttpHooks_EvaluateHttpRequestHook_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[HttpRequestHookEvent, HttpRequestHookResult]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type HttpHooks_EvaluateHttpRequestHookClient = grpc.BidiStreamingClient[HttpRequestHookEvent, HttpRequestHookResult]
+
+func (c *httpHooksClient) EvaluateHttpResponseHook(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[HttpResponseHookEvent, HttpResponseHookResult], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &HttpHooks_ServiceDesc.Streams[1], HttpHooks_EvaluateHttpResponseHook_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[HttpResponseHookEvent, HttpResponseHookResult]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type HttpHooks_EvaluateHttpResponseHookClient = grpc.BidiStreamingClient[HttpResponseHookEvent, HttpResponseHookResult]
+
+// HttpHooksServer is the server API for HttpHooks service.
+// All implementations must embed UnimplementedHttpHooksServer
+// for forward compatibility.
+//
+// HttpHooks evaluates HTTP messages for one operator-run middleware.
+// It shares SupervisorMiddleware's registration, discovery, configuration, and
+// endpoint. Each invocation serves one binding phase, carried in its preflight.
+type HttpHooksServer interface {
+	// HTTP hooks for requests. OpenShell calls it for the HTTP_REQUEST
+	// bindings of a service whose manifest lists
+	// openshell.supervisor-middleware.http-hooks in
+	// extension.required_capabilities. Peers that predate HTTP hooks
+	// reject such a service at Describe. One stream per request and middleware
+	// stage. The first event is a request preflight.
+	EvaluateHttpRequestHook(grpc.BidiStreamingServer[HttpRequestHookEvent, HttpRequestHookResult]) error
+	// HTTP hooks for responses, for the HTTP_RESPONSE bindings of a
+	// service that requires the HTTP hooks capability. One stream per
+	// response and middleware stage. The first event is a preflight of the
+	// response head.
+	EvaluateHttpResponseHook(grpc.BidiStreamingServer[HttpResponseHookEvent, HttpResponseHookResult]) error
+	mustEmbedUnimplementedHttpHooksServer()
+}
+
+// UnimplementedHttpHooksServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedHttpHooksServer struct{}
+
+func (UnimplementedHttpHooksServer) EvaluateHttpRequestHook(grpc.BidiStreamingServer[HttpRequestHookEvent, HttpRequestHookResult]) error {
+	return status.Error(codes.Unimplemented, "method EvaluateHttpRequestHook not implemented")
+}
+func (UnimplementedHttpHooksServer) EvaluateHttpResponseHook(grpc.BidiStreamingServer[HttpResponseHookEvent, HttpResponseHookResult]) error {
+	return status.Error(codes.Unimplemented, "method EvaluateHttpResponseHook not implemented")
+}
+func (UnimplementedHttpHooksServer) mustEmbedUnimplementedHttpHooksServer() {}
+func (UnimplementedHttpHooksServer) testEmbeddedByValue()                   {}
+
+// UnsafeHttpHooksServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to HttpHooksServer will
+// result in compilation errors.
+type UnsafeHttpHooksServer interface {
+	mustEmbedUnimplementedHttpHooksServer()
+}
+
+func RegisterHttpHooksServer(s grpc.ServiceRegistrar, srv HttpHooksServer) {
+	// If the following call panics, it indicates UnimplementedHttpHooksServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&HttpHooks_ServiceDesc, srv)
+}
+
+func _HttpHooks_EvaluateHttpRequestHook_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(HttpHooksServer).EvaluateHttpRequestHook(&grpc.GenericServerStream[HttpRequestHookEvent, HttpRequestHookResult]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type HttpHooks_EvaluateHttpRequestHookServer = grpc.BidiStreamingServer[HttpRequestHookEvent, HttpRequestHookResult]
+
+func _HttpHooks_EvaluateHttpResponseHook_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(HttpHooksServer).EvaluateHttpResponseHook(&grpc.GenericServerStream[HttpResponseHookEvent, HttpResponseHookResult]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type HttpHooks_EvaluateHttpResponseHookServer = grpc.BidiStreamingServer[HttpResponseHookEvent, HttpResponseHookResult]
+
+// HttpHooks_ServiceDesc is the grpc.ServiceDesc for HttpHooks service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var HttpHooks_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "openshell.middleware.v1.HttpHooks",
+	HandlerType: (*HttpHooksServer)(nil),
+	Methods:     []grpc.MethodDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "EvaluateHttpRequestHook",
+			Handler:       _HttpHooks_EvaluateHttpRequestHook_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "EvaluateHttpResponseHook",
+			Handler:       _HttpHooks_EvaluateHttpResponseHook_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+	},
+	Metadata: "supervisor_middleware.proto",
+}
+
+const (
 	HttpResponsePreReturn_Evaluate_FullMethodName = "/openshell.middleware.v1.HttpResponsePreReturn/Evaluate"
 )
 
@@ -270,9 +435,17 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
+// Deprecated: legacy HTTP hooks, removed in 0.2.0. Use
+// HttpHooks.EvaluateHttpResponseHook.
 // HttpResponsePreReturn evaluates one response for one middleware stage before
-// OpenShell returns it to the sandbox.
+// OpenShell returns it to the sandbox. OpenShell calls it for the HTTP_RESPONSE
+// bindings of a service that does not require the HTTP hooks
+// capability.
+//
+// Deprecated: Do not use.
 type HttpResponsePreReturnClient interface {
+	// Deprecated: Do not use.
+	// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 	// Evaluate starts with preflight and may continue with selected body units
 	// and trailers. A body unit marked end_of_stream ends body inspection, not
 	// the event stream. Trailers and one best-effort session_end may follow.
@@ -283,10 +456,12 @@ type httpResponsePreReturnClient struct {
 	cc grpc.ClientConnInterface
 }
 
+// Deprecated: Do not use.
 func NewHttpResponsePreReturnClient(cc grpc.ClientConnInterface) HttpResponsePreReturnClient {
 	return &httpResponsePreReturnClient{cc}
 }
 
+// Deprecated: Do not use.
 func (c *httpResponsePreReturnClient) Evaluate(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[HttpResponseEvent, HttpResponseEventResult], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &HttpResponsePreReturn_ServiceDesc.Streams[0], HttpResponsePreReturn_Evaluate_FullMethodName, cOpts...)
@@ -304,9 +479,17 @@ type HttpResponsePreReturn_EvaluateClient = grpc.BidiStreamingClient[HttpRespons
 // All implementations must embed UnimplementedHttpResponsePreReturnServer
 // for forward compatibility.
 //
+// Deprecated: legacy HTTP hooks, removed in 0.2.0. Use
+// HttpHooks.EvaluateHttpResponseHook.
 // HttpResponsePreReturn evaluates one response for one middleware stage before
-// OpenShell returns it to the sandbox.
+// OpenShell returns it to the sandbox. OpenShell calls it for the HTTP_RESPONSE
+// bindings of a service that does not require the HTTP hooks
+// capability.
+//
+// Deprecated: Do not use.
 type HttpResponsePreReturnServer interface {
+	// Deprecated: Do not use.
+	// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 	// Evaluate starts with preflight and may continue with selected body units
 	// and trailers. A body unit marked end_of_stream ends body inspection, not
 	// the event stream. Trailers and one best-effort session_end may follow.
@@ -334,6 +517,7 @@ type UnsafeHttpResponsePreReturnServer interface {
 	mustEmbedUnimplementedHttpResponsePreReturnServer()
 }
 
+// Deprecated: Do not use.
 func RegisterHttpResponsePreReturnServer(s grpc.ServiceRegistrar, srv HttpResponsePreReturnServer) {
 	// If the following call panics, it indicates UnimplementedHttpResponsePreReturnServer was
 	// embedded by pointer and is nil.  This will cause panics if an

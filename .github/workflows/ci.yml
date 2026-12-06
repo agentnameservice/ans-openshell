@@ -95,12 +95,25 @@ jobs:
           git diff --exit-code -- gen/
       # The smoke test pins an OpenShell release; the vendored contract must be
       # the one that release ships, or the smoke test proves nothing about it.
-      - name: Vendored extension protos match the pinned OpenShell release
+      - name: Vendored protos match the pinned OpenShell release
         run: |
           source examples/openshell-smoke/openshell-release.env
-          for f in extension gateway_interceptor supervisor_middleware; do
-            curl -fsSL --connect-timeout 15 --max-time 60 -o "$RUNNER_TEMP/$f.proto" \
-              "https://raw.githubusercontent.com/NVIDIA/OpenShell/$OPENSHELL_COMMIT/proto/$f.proto"
-            diff -u "third_party/openshell/proto/$f.proto" "$RUNNER_TEMP/$f.proto" \
-              || { echo "third_party/openshell/proto/$f.proto differs from OpenShell $OPENSHELL_VERSION ($OPENSHELL_COMMIT)"; exit 1; }
+          [[ "$OPENSHELL_COMMIT" =~ ^[0-9a-f]{40}$ ]] \
+            || { echo "::error::OPENSHELL_COMMIT is not a full commit SHA: $OPENSHELL_COMMIT"; exit 1; }
+          tags="$(git ls-remote "https://github.com/$OPENSHELL_REPO" \
+            "refs/tags/$OPENSHELL_VERSION" "refs/tags/$OPENSHELL_VERSION^{}")" \
+            || { echo "::error::could not list the $OPENSHELL_VERSION tag of $OPENSHELL_REPO"; exit 1; }
+          # A lightweight tag lists its commit. An annotated tag lists it last, peeled.
+          tag_commit="$(tail -n 1 <<<"$tags" | cut -f1)"
+          [[ "$tag_commit" == "$OPENSHELL_COMMIT" ]] \
+            || { echo "::error::the $OPENSHELL_VERSION tag of $OPENSHELL_REPO is ${tag_commit:-missing}, not the pinned commit $OPENSHELL_COMMIT"; exit 1; }
+          grep -Fqx "commit=$OPENSHELL_COMMIT" third_party/openshell/VERSION \
+            || { echo "::error::third_party/openshell/VERSION does not name OpenShell $OPENSHELL_VERSION ($OPENSHELL_COMMIT)"; exit 1; }
+          for proto in third_party/openshell/proto/*.proto; do
+            f="$(basename "$proto")"
+            curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 -o "$RUNNER_TEMP/$f" \
+              "https://raw.githubusercontent.com/$OPENSHELL_REPO/$OPENSHELL_COMMIT/proto/$f" \
+              || { echo "::error::could not fetch proto/$f at $OPENSHELL_COMMIT from $OPENSHELL_REPO"; exit 1; }
+            diff -u "$proto" "$RUNNER_TEMP/$f" \
+              || { echo "::error::$proto differs from OpenShell $OPENSHELL_VERSION ($OPENSHELL_COMMIT)"; exit 1; }
           done
