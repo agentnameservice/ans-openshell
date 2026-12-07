@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/agentnameservice/ans-openshell/compare/v0.1.2...v0.2.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **middleware:** the service requires OpenShell v0.1.9 or later and no longer serves SupervisorMiddleware.EvaluateHttpRequest. A sandbox supervisor that read the 0.1.x manifest keeps calling the removed RPC until it reconnects. Until then its matched requests are blocked under on_error: fail_closed and forwarded without the stage under on_error: fail_open. The README section "Upgrading from 0.1.x" gives the order that avoids this.
+
+### Features
+
+* **middleware:** evaluate requests over OpenShell HTTP hooks ([#36](https://github.com/agentnameservice/ans-openshell/issues/36)) ([a6546ae](https://github.com/agentnameservice/ans-openshell/commit/a6546ae6858aeb6266520fc423eae6270a2b7db0))
+
+
+### Miscellaneous
+
+* **deps:** Bump actions/setup-go ([#33](https://github.com/agentnameservice/ans-openshell/issues/33)) ([2e27f15](https://github.com/agentnameservice/ans-openshell/commit/2e27f15da50e01ad28c8a158000e69a48617d643))
+
 ## [0.1.2](https://github.com/agentnameservice/ans-openshell/compare/v0.1.1...v0.1.2) (2026-11-19)
 
 
