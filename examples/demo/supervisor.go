@@ -2,9 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -13,67 +10,83 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/agentnameservice/ans-openshell/gen/openshell/middlewarev1"
+	"github.com/agentnameservice/ans-openshell/internal/hooktest"
+	"github.com/agentnameservice/ans-openshell/internal/middleware"
 )
 
 // supervisorToken mints the extension JWT a sandbox supervisor presents:
 // EdDSA, typ openshell-ext+jwt, caller_kind supervisor, bound to one sandbox.
 func (d *demo) supervisorToken(sandbox string) string {
-	now := time.Now()
-	header, _ := json.Marshal(map[string]string{"alg": "EdDSA", "kid": gatewayKid, "typ": "openshell-ext+jwt"})
-	claims, _ := json.Marshal(map[string]any{
-		"iss": gatewayIssuer, "aud": audience, "sub": "spiffe://openshell/sandbox/" + sandbox,
-		"iat": now.Unix(), "exp": now.Add(tokenTTL).Unix(), "jti": strconv.FormatInt(now.UnixNano(), 10),
-		"caller_kind": "supervisor", "sandbox_id": sandbox,
-	})
-	signing := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
-	sig := ed25519.Sign(d.gwKey, []byte(signing))
-	return signing + "." + base64.RawURLEncoding.EncodeToString(sig)
+	return d.gateway.SupervisorToken(sandbox, time.Now(), tokenTTL)
 }
+
+// forgedValue is what a workload sets an identity header to when it tries to
+// supply its own identity.
+const forgedValue = "forged-by-the-workload"
 
 // outbound is one request the sandboxed agent is making.
 type outbound struct {
 	method string
 	path   string
 	body   string
+	// encoding is the body's Content-Encoding. Empty means it has none.
+	encoding string
+	// forged sets the three identity headers to forgedValue.
+	forged bool
 }
 
-// evaluate plays the supervisor's call into the middleware for one request.
-func (d *demo) evaluate(ctx context.Context, token string, policy map[string]string, req outbound) (*middlewarev1.HttpRequestResult, error) {
+// head is the request head OpenShell shows the middleware.
+func (o outbound) head() []*middlewarev1.HttpHeader {
+	var head []*middlewarev1.HttpHeader
+	if o.body != "" {
+		head = append(head, &middlewarev1.HttpHeader{Name: "content-type", Value: "application/json"})
+	}
+	if o.encoding != "" {
+		head = append(head, &middlewarev1.HttpHeader{Name: "content-encoding", Value: o.encoding})
+	}
+	if o.forged {
+		for _, name := range []string{"dpop", "x-scitt-receipt", "x-ans-status-token"} {
+			head = append(head, &middlewarev1.HttpHeader{Name: name, Value: forgedValue})
+		}
+	}
+	return head
+}
+
+// evaluate plays the supervisor's request hook exchange with the middleware
+// for one request.
+func (d *demo) evaluate(ctx context.Context, token string, policy map[string]string, req outbound) (hooktest.Verdict, error) {
 	cfg, err := structpb.NewStruct(stringMap(policy))
 	if err != nil {
-		return nil, err
+		return hooktest.Verdict{}, err
 	}
 	host, port := splitAuthority(d.callee.authority)
-	if token != "" {
-		ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token)
-	}
-	return d.client.EvaluateHttpRequest(ctx, &middlewarev1.HttpRequestEvaluation{
-		Phase: middlewarev1.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS,
+	return hooktest.Evaluate(ctx, d.client, hooktest.Request{
 		Context: &middlewarev1.RequestContext{
 			RequestId: fmt.Sprintf("req-%d", time.Now().UnixNano()), SandboxId: sandboxID,
 			Sandbox: "payments", Workspace: "default",
 		},
-		Config:         cfg,
-		Target:         &middlewarev1.HttpRequestTarget{Scheme: "http", Host: host, Port: port, Method: req.method, Path: req.path},
-		Headers:        []*middlewarev1.HttpHeader{{Name: "content-type", Value: "application/json"}},
-		Body:           []byte(req.body),
-		MiddlewareName: "ans",
+		Config:  cfg,
+		Target:  &middlewarev1.HttpRequestTarget{Scheme: "http", Host: host, Port: port, Method: req.method, Path: req.path},
+		Headers: req.head(),
+		Body:    []byte(req.body),
+		Limit:   middleware.DefaultMaxPayloadBytes,
+		Token:   token,
 	})
 }
 
-// forward applies the middleware's header mutations the way the supervisor
-// would and sends the request to the callee.
-func (d *demo) forward(ctx context.Context, req outbound, mutations []*middlewarev1.HeaderMutation, body string) (int, string, error) {
+// forward sends req to the callee the way the supervisor would, with head as
+// its head and body as its body.
+func (d *demo) forward(ctx context.Context, req outbound, head []*middlewarev1.HttpHeader, body string) (int, string, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, req.method, "http://"+d.callee.authority+req.path, strings.NewReader(body))
 	if err != nil {
 		return 0, "", err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	applyMutations(httpReq.Header, mutations)
+	for _, h := range head {
+		httpReq.Header.Add(h.GetName(), h.GetValue())
+	}
 	resp, err := http.DefaultClient.Do(httpReq) //nolint:gosec // G704: the authority is the demo's own loopback callee
 	if err != nil {
 		return 0, "", err
@@ -81,28 +94,6 @@ func (d *demo) forward(ctx context.Context, req outbound, mutations []*middlewar
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
 	return resp.StatusCode, strings.TrimSpace(string(b)), err
-}
-
-func applyMutations(h http.Header, mutations []*middlewarev1.HeaderMutation) {
-	for _, m := range mutations {
-		switch op := m.GetOperation().(type) {
-		case *middlewarev1.HeaderMutation_Write:
-			w := op.Write
-			switch w.GetOnExisting() {
-			case middlewarev1.ExistingHeaderAction_EXISTING_HEADER_ACTION_APPEND:
-				h.Add(w.GetName(), w.GetValue())
-			case middlewarev1.ExistingHeaderAction_EXISTING_HEADER_ACTION_SKIP:
-				if h.Get(w.GetName()) == "" {
-					h.Set(w.GetName(), w.GetValue())
-				}
-			case middlewarev1.ExistingHeaderAction_EXISTING_HEADER_ACTION_OVERWRITE,
-				middlewarev1.ExistingHeaderAction_EXISTING_HEADER_ACTION_UNSPECIFIED:
-				h.Set(w.GetName(), w.GetValue())
-			}
-		case *middlewarev1.HeaderMutation_Remove:
-			h.Del(op.Remove.GetName())
-		}
-	}
 }
 
 func stringMap(m map[string]string) map[string]any {

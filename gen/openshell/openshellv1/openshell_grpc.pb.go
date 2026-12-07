@@ -41,6 +41,8 @@ const (
 	OpenShell_DeleteSandbox_FullMethodName                 = "/openshell.v1.OpenShell/DeleteSandbox"
 	OpenShell_StopSandbox_FullMethodName                   = "/openshell.v1.OpenShell/StopSandbox"
 	OpenShell_StartSandbox_FullMethodName                  = "/openshell.v1.OpenShell/StartSandbox"
+	OpenShell_SuspendSandbox_FullMethodName                = "/openshell.v1.OpenShell/SuspendSandbox"
+	OpenShell_ResumeSandbox_FullMethodName                 = "/openshell.v1.OpenShell/ResumeSandbox"
 	OpenShell_CreateSshSession_FullMethodName              = "/openshell.v1.OpenShell/CreateSshSession"
 	OpenShell_ExposeService_FullMethodName                 = "/openshell.v1.OpenShell/ExposeService"
 	OpenShell_GetService_FullMethodName                    = "/openshell.v1.OpenShell/GetService"
@@ -63,9 +65,16 @@ const (
 	OpenShell_GetProviderRefreshStatus_FullMethodName      = "/openshell.v1.OpenShell/GetProviderRefreshStatus"
 	OpenShell_ConfigureProviderRefresh_FullMethodName      = "/openshell.v1.OpenShell/ConfigureProviderRefresh"
 	OpenShell_RotateProviderCredential_FullMethodName      = "/openshell.v1.OpenShell/RotateProviderCredential"
+	OpenShell_InlineProviderRefreshSecrets_FullMethodName  = "/openshell.v1.OpenShell/InlineProviderRefreshSecrets"
 	OpenShell_DeleteProviderRefresh_FullMethodName         = "/openshell.v1.OpenShell/DeleteProviderRefresh"
 	OpenShell_DeleteProvider_FullMethodName                = "/openshell.v1.OpenShell/DeleteProvider"
 	OpenShell_DeleteProviderProfile_FullMethodName         = "/openshell.v1.OpenShell/DeleteProviderProfile"
+	OpenShell_CreateSecret_FullMethodName                  = "/openshell.v1.OpenShell/CreateSecret"
+	OpenShell_GetSecret_FullMethodName                     = "/openshell.v1.OpenShell/GetSecret"
+	OpenShell_ListSecrets_FullMethodName                   = "/openshell.v1.OpenShell/ListSecrets"
+	OpenShell_UpdateSecret_FullMethodName                  = "/openshell.v1.OpenShell/UpdateSecret"
+	OpenShell_DeleteSecret_FullMethodName                  = "/openshell.v1.OpenShell/DeleteSecret"
+	OpenShell_RevealSecret_FullMethodName                  = "/openshell.v1.OpenShell/RevealSecret"
 	OpenShell_GetSandboxConfig_FullMethodName              = "/openshell.v1.OpenShell/GetSandboxConfig"
 	OpenShell_GetGatewayConfig_FullMethodName              = "/openshell.v1.OpenShell/GetGatewayConfig"
 	OpenShell_UpdateConfig_FullMethodName                  = "/openshell.v1.OpenShell/UpdateConfig"
@@ -77,6 +86,7 @@ const (
 	OpenShell_ReportSandboxConfiguration_FullMethodName    = "/openshell.v1.OpenShell/ReportSandboxConfiguration"
 	OpenShell_GetSandboxProviderEnvironment_FullMethodName = "/openshell.v1.OpenShell/GetSandboxProviderEnvironment"
 	OpenShell_ExchangeProviderSubjectToken_FullMethodName  = "/openshell.v1.OpenShell/ExchangeProviderSubjectToken"
+	OpenShell_GetSandboxProviderAccessToken_FullMethodName = "/openshell.v1.OpenShell/GetSandboxProviderAccessToken"
 	OpenShell_GetSandboxLogs_FullMethodName                = "/openshell.v1.OpenShell/GetSandboxLogs"
 	OpenShell_PushSandboxLogs_FullMethodName               = "/openshell.v1.OpenShell/PushSandboxLogs"
 	OpenShell_ConnectSupervisor_FullMethodName             = "/openshell.v1.OpenShell/ConnectSupervisor"
@@ -87,6 +97,7 @@ const (
 	OpenShell_PeerReportProviderReadiness_FullMethodName   = "/openshell.v1.OpenShell/PeerReportProviderReadiness"
 	OpenShell_PeerReportEndpointStatus_FullMethodName      = "/openshell.v1.OpenShell/PeerReportEndpointStatus"
 	OpenShell_PeerGetSandboxProviderStatus_FullMethodName  = "/openshell.v1.OpenShell/PeerGetSandboxProviderStatus"
+	OpenShell_PeerNotifyConfigUpdate_FullMethodName        = "/openshell.v1.OpenShell/PeerNotifyConfigUpdate"
 	OpenShell_WatchSandbox_FullMethodName                  = "/openshell.v1.OpenShell/WatchSandbox"
 	OpenShell_SubmitPolicyAnalysis_FullMethodName          = "/openshell.v1.OpenShell/SubmitPolicyAnalysis"
 	OpenShell_GetDraftPolicy_FullMethodName                = "/openshell.v1.OpenShell/GetDraftPolicy"
@@ -138,7 +149,9 @@ type OpenShellClient interface {
 	// CreateSandbox; callers never name a filesystem path themselves. Only a
 	// client sharing the gateway's filesystem can complete the upload.
 	BeginRootfsTarStaging(ctx context.Context, in *BeginRootfsTarStagingRequest, opts ...grpc.CallOption) (*BeginRootfsTarStagingResponse, error)
-	// Fetch a sandbox by name.
+	// Fetch a sandbox by name. Response metadata x-openshell-direct-ssh: 1
+	// advertises support for TcpForwardInit.direct_ssh_sandbox_id for this
+	// caller. ForwardTcp authorizes each connection independently.
 	GetSandbox(ctx context.Context, in *GetSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error)
 	// List sandboxes.
 	ListSandboxes(ctx context.Context, in *ListSandboxesRequest, opts ...grpc.CallOption) (*ListSandboxesResponse, error)
@@ -164,6 +177,12 @@ type OpenShellClient interface {
 	StopSandbox(ctx context.Context, in *StopSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error)
 	// Start a previously stopped sandbox.
 	StartSandbox(ctx context.Context, in *StartSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error)
+	// Freeze a ready sandbox and retain its memory state for a later resume.
+	// Requires a compute driver and isolation backend that support state
+	// retention.
+	SuspendSandbox(ctx context.Context, in *SuspendSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error)
+	// Restore a suspended sandbox in a new runtime generation.
+	ResumeSandbox(ctx context.Context, in *ResumeSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error)
 	// Create a short-lived SSH session for a sandbox.
 	CreateSshSession(ctx context.Context, in *CreateSshSessionRequest, opts ...grpc.CallOption) (*CreateSshSessionResponse, error)
 	// Create or update a sandbox HTTP service endpoint for local routing.
@@ -211,13 +230,35 @@ type OpenShellClient interface {
 	ConfigureProviderRefresh(ctx context.Context, in *ConfigureProviderRefreshRequest, opts ...grpc.CallOption) (*ConfigureProviderRefreshResponse, error)
 	// Record a gateway-owned refresh request for one provider credential.
 	RotateProviderCredential(ctx context.Context, in *RotateProviderCredentialRequest, opts ...grpc.CallOption) (*RotateProviderCredentialResponse, error)
+	// Copy each workspace secret referenced by one credential's refresh
+	// configuration into provider-owned refresh material and remove the
+	// references. Other material, including a rotated refresh token, is kept.
+	InlineProviderRefreshSecrets(ctx context.Context, in *InlineProviderRefreshSecretsRequest, opts ...grpc.CallOption) (*InlineProviderRefreshSecretsResponse, error)
 	// Delete gateway-owned refresh configuration for one provider credential.
 	DeleteProviderRefresh(ctx context.Context, in *DeleteProviderRefreshRequest, opts ...grpc.CallOption) (*DeleteProviderRefreshResponse, error)
 	// Delete a provider by name.
 	DeleteProvider(ctx context.Context, in *DeleteProviderRequest, opts ...grpc.CallOption) (*DeleteProviderResponse, error)
 	// Delete a custom provider type profile by id.
 	DeleteProviderProfile(ctx context.Context, in *DeleteProviderProfileRequest, opts ...grpc.CallOption) (*DeleteProviderProfileResponse, error)
-	// Get sandbox settings by id (called by sandbox entrypoint and poll loop).
+	// Create a workspace secret. Secrets are credential minting material only:
+	// OpenShell never injects them into sandboxes, and Get and List never
+	// return their values.
+	CreateSecret(ctx context.Context, in *CreateSecretRequest, opts ...grpc.CallOption) (*SecretResponse, error)
+	// Fetch workspace secret metadata by name. The value is never returned.
+	GetSecret(ctx context.Context, in *GetSecretRequest, opts ...grpc.CallOption) (*SecretResponse, error)
+	// List workspace secret metadata. Values are never returned.
+	ListSecrets(ctx context.Context, in *ListSecretsRequest, opts ...grpc.CallOption) (*ListSecretsResponse, error)
+	// Replace a workspace secret's value, description, or labels.
+	UpdateSecret(ctx context.Context, in *UpdateSecretRequest, opts ...grpc.CallOption) (*SecretResponse, error)
+	// Delete a workspace secret by name.
+	DeleteSecret(ctx context.Context, in *DeleteSecretRequest, opts ...grpc.CallOption) (*DeleteSecretResponse, error)
+	// Return a workspace secret's plaintext value to a control-plane caller.
+	// Disabled unless the gateway sets enable_secret_reveal. Only directly
+	// authenticated mTLS operators may call this method. Every call is audited.
+	RevealSecret(ctx context.Context, in *RevealSecretRequest, opts ...grpc.CallOption) (*RevealSecretResponse, error)
+	// Get sandbox settings by id (called by users, and by supervisors at startup
+	// and in their poll loop). A supervisor whose session pushes configuration
+	// receives later updates over ConnectSupervisor and stops polling.
 	GetSandboxConfig(ctx context.Context, in *sandboxv1.GetSandboxConfigRequest, opts ...grpc.CallOption) (*sandboxv1.GetSandboxConfigResponse, error)
 	// Get gateway-global settings (read-only runtime configuration; any
 	// authenticated user may read these without requiring Platform Admin).
@@ -242,11 +283,16 @@ type OpenShellClient interface {
 	ReportProviderReadiness(ctx context.Context, in *ReportProviderReadinessRequest, opts ...grpc.CallOption) (*ReportProviderReadinessResponse, error)
 	// Register startup and acknowledge an exact validated runtime configuration.
 	ReportSandboxConfiguration(ctx context.Context, in *ReportSandboxConfigurationRequest, opts ...grpc.CallOption) (*ReportSandboxConfigurationResponse, error)
-	// Get provider environment for a sandbox (called by sandbox supervisor at startup).
+	// Get provider environment for a sandbox (called by the sandbox supervisor at
+	// startup and by its poll loop). Polling projection of the provider
+	// environment delivered over ConnectSupervisor; removed with the polling RPCs.
 	GetSandboxProviderEnvironment(ctx context.Context, in *GetSandboxProviderEnvironmentRequest, opts ...grpc.CallOption) (*GetSandboxProviderEnvironmentResponse, error)
 	// Exchange a stored provider subject token for an intermediate token scoped
 	// to the calling supervisor's SPIFFE identity.
 	ExchangeProviderSubjectToken(ctx context.Context, in *ExchangeProviderSubjectTokenRequest, opts ...grpc.CallOption) (*ExchangeProviderSubjectTokenResponse, error)
+	// Obtain the final provider token for the authenticated sandbox session.
+	// SPIFFE assertions and intermediate credentials remain in the gateway.
+	GetSandboxProviderAccessToken(ctx context.Context, in *GetSandboxProviderAccessTokenRequest, opts ...grpc.CallOption) (*GetSandboxProviderAccessTokenResponse, error)
 	// Fetch recent sandbox logs (one-shot).
 	GetSandboxLogs(ctx context.Context, in *GetSandboxLogsRequest, opts ...grpc.CallOption) (*GetSandboxLogsResponse, error)
 	// Push sandbox supervisor logs to the server (client-streaming).
@@ -255,9 +301,11 @@ type OpenShellClient interface {
 	//
 	// The supervisor opens this stream at startup and keeps it alive for the
 	// sandbox lifetime. The gateway uses it to coordinate relay channels for
-	// SSH connect, ExecSandbox, and targetable sandbox services. Raw service
-	// bytes flow over RelayStream calls (separate HTTP/2 streams on the same
-	// connection), not over this stream.
+	// SSH connect, ExecSandbox, targetable sandbox services, and configuration
+	// delivery. Supervisors advertise optional stream features in
+	// SupervisorHello, and the gateway sends only payloads the supervisor
+	// advertises. Raw service bytes flow over RelayStream calls (separate HTTP/2
+	// streams on the same connection), not over this stream.
 	ConnectSupervisor(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[SupervisorMessage, GatewayMessage], error)
 	// Persist the canonical main process result before the supervisor exits.
 	ReportMainProcessExit(ctx context.Context, in *ReportMainProcessExitRequest, opts ...grpc.CallOption) (*ReportMainProcessExitResponse, error)
@@ -287,6 +335,9 @@ type OpenShellClient interface {
 	PeerReportProviderReadiness(ctx context.Context, in *ReportProviderReadinessRequest, opts ...grpc.CallOption) (*ReportProviderReadinessResponse, error)
 	PeerReportEndpointStatus(ctx context.Context, in *ReportEndpointStatusRequest, opts ...grpc.CallOption) (*ReportEndpointStatusResponse, error)
 	PeerGetSandboxProviderStatus(ctx context.Context, in *GetSandboxProviderStatusRequest, opts ...grpc.CallOption) (*GetSandboxProviderStatusResponse, error)
+	// Best-effort notification to the replica that owns a supervisor session.
+	// The receiver rebuilds snapshots from authoritative state.
+	PeerNotifyConfigUpdate(ctx context.Context, in *PeerNotifyConfigUpdateRequest, opts ...grpc.CallOption) (*PeerNotifyConfigUpdateResponse, error)
 	// Watch a sandbox and stream updates.
 	//
 	// This stream can include:
@@ -529,6 +580,26 @@ func (c *openShellClient) StartSandbox(ctx context.Context, in *StartSandboxRequ
 	return out, nil
 }
 
+func (c *openShellClient) SuspendSandbox(ctx context.Context, in *SuspendSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SandboxResponse)
+	err := c.cc.Invoke(ctx, OpenShell_SuspendSandbox_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) ResumeSandbox(ctx context.Context, in *ResumeSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SandboxResponse)
+	err := c.cc.Invoke(ctx, OpenShell_ResumeSandbox_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openShellClient) CreateSshSession(ctx context.Context, in *CreateSshSessionRequest, opts ...grpc.CallOption) (*CreateSshSessionResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateSshSessionResponse)
@@ -764,6 +835,16 @@ func (c *openShellClient) RotateProviderCredential(ctx context.Context, in *Rota
 	return out, nil
 }
 
+func (c *openShellClient) InlineProviderRefreshSecrets(ctx context.Context, in *InlineProviderRefreshSecretsRequest, opts ...grpc.CallOption) (*InlineProviderRefreshSecretsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InlineProviderRefreshSecretsResponse)
+	err := c.cc.Invoke(ctx, OpenShell_InlineProviderRefreshSecrets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openShellClient) DeleteProviderRefresh(ctx context.Context, in *DeleteProviderRefreshRequest, opts ...grpc.CallOption) (*DeleteProviderRefreshResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteProviderRefreshResponse)
@@ -788,6 +869,66 @@ func (c *openShellClient) DeleteProviderProfile(ctx context.Context, in *DeleteP
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteProviderProfileResponse)
 	err := c.cc.Invoke(ctx, OpenShell_DeleteProviderProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) CreateSecret(ctx context.Context, in *CreateSecretRequest, opts ...grpc.CallOption) (*SecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SecretResponse)
+	err := c.cc.Invoke(ctx, OpenShell_CreateSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) GetSecret(ctx context.Context, in *GetSecretRequest, opts ...grpc.CallOption) (*SecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SecretResponse)
+	err := c.cc.Invoke(ctx, OpenShell_GetSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) ListSecrets(ctx context.Context, in *ListSecretsRequest, opts ...grpc.CallOption) (*ListSecretsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSecretsResponse)
+	err := c.cc.Invoke(ctx, OpenShell_ListSecrets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) UpdateSecret(ctx context.Context, in *UpdateSecretRequest, opts ...grpc.CallOption) (*SecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SecretResponse)
+	err := c.cc.Invoke(ctx, OpenShell_UpdateSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) DeleteSecret(ctx context.Context, in *DeleteSecretRequest, opts ...grpc.CallOption) (*DeleteSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteSecretResponse)
+	err := c.cc.Invoke(ctx, OpenShell_DeleteSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) RevealSecret(ctx context.Context, in *RevealSecretRequest, opts ...grpc.CallOption) (*RevealSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevealSecretResponse)
+	err := c.cc.Invoke(ctx, OpenShell_RevealSecret_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -904,6 +1045,16 @@ func (c *openShellClient) ExchangeProviderSubjectToken(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *openShellClient) GetSandboxProviderAccessToken(ctx context.Context, in *GetSandboxProviderAccessTokenRequest, opts ...grpc.CallOption) (*GetSandboxProviderAccessTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSandboxProviderAccessTokenResponse)
+	err := c.cc.Invoke(ctx, OpenShell_GetSandboxProviderAccessToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openShellClient) GetSandboxLogs(ctx context.Context, in *GetSandboxLogsRequest, opts ...grpc.CallOption) (*GetSandboxLogsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetSandboxLogsResponse)
@@ -1010,6 +1161,16 @@ func (c *openShellClient) PeerGetSandboxProviderStatus(ctx context.Context, in *
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetSandboxProviderStatusResponse)
 	err := c.cc.Invoke(ctx, OpenShell_PeerGetSandboxProviderStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) PeerNotifyConfigUpdate(ctx context.Context, in *PeerNotifyConfigUpdateRequest, opts ...grpc.CallOption) (*PeerNotifyConfigUpdateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PeerNotifyConfigUpdateResponse)
+	err := c.cc.Invoke(ctx, OpenShell_PeerNotifyConfigUpdate_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1245,7 +1406,9 @@ type OpenShellServer interface {
 	// CreateSandbox; callers never name a filesystem path themselves. Only a
 	// client sharing the gateway's filesystem can complete the upload.
 	BeginRootfsTarStaging(context.Context, *BeginRootfsTarStagingRequest) (*BeginRootfsTarStagingResponse, error)
-	// Fetch a sandbox by name.
+	// Fetch a sandbox by name. Response metadata x-openshell-direct-ssh: 1
+	// advertises support for TcpForwardInit.direct_ssh_sandbox_id for this
+	// caller. ForwardTcp authorizes each connection independently.
 	GetSandbox(context.Context, *GetSandboxRequest) (*SandboxResponse, error)
 	// List sandboxes.
 	ListSandboxes(context.Context, *ListSandboxesRequest) (*ListSandboxesResponse, error)
@@ -1271,6 +1434,12 @@ type OpenShellServer interface {
 	StopSandbox(context.Context, *StopSandboxRequest) (*SandboxResponse, error)
 	// Start a previously stopped sandbox.
 	StartSandbox(context.Context, *StartSandboxRequest) (*SandboxResponse, error)
+	// Freeze a ready sandbox and retain its memory state for a later resume.
+	// Requires a compute driver and isolation backend that support state
+	// retention.
+	SuspendSandbox(context.Context, *SuspendSandboxRequest) (*SandboxResponse, error)
+	// Restore a suspended sandbox in a new runtime generation.
+	ResumeSandbox(context.Context, *ResumeSandboxRequest) (*SandboxResponse, error)
 	// Create a short-lived SSH session for a sandbox.
 	CreateSshSession(context.Context, *CreateSshSessionRequest) (*CreateSshSessionResponse, error)
 	// Create or update a sandbox HTTP service endpoint for local routing.
@@ -1318,13 +1487,35 @@ type OpenShellServer interface {
 	ConfigureProviderRefresh(context.Context, *ConfigureProviderRefreshRequest) (*ConfigureProviderRefreshResponse, error)
 	// Record a gateway-owned refresh request for one provider credential.
 	RotateProviderCredential(context.Context, *RotateProviderCredentialRequest) (*RotateProviderCredentialResponse, error)
+	// Copy each workspace secret referenced by one credential's refresh
+	// configuration into provider-owned refresh material and remove the
+	// references. Other material, including a rotated refresh token, is kept.
+	InlineProviderRefreshSecrets(context.Context, *InlineProviderRefreshSecretsRequest) (*InlineProviderRefreshSecretsResponse, error)
 	// Delete gateway-owned refresh configuration for one provider credential.
 	DeleteProviderRefresh(context.Context, *DeleteProviderRefreshRequest) (*DeleteProviderRefreshResponse, error)
 	// Delete a provider by name.
 	DeleteProvider(context.Context, *DeleteProviderRequest) (*DeleteProviderResponse, error)
 	// Delete a custom provider type profile by id.
 	DeleteProviderProfile(context.Context, *DeleteProviderProfileRequest) (*DeleteProviderProfileResponse, error)
-	// Get sandbox settings by id (called by sandbox entrypoint and poll loop).
+	// Create a workspace secret. Secrets are credential minting material only:
+	// OpenShell never injects them into sandboxes, and Get and List never
+	// return their values.
+	CreateSecret(context.Context, *CreateSecretRequest) (*SecretResponse, error)
+	// Fetch workspace secret metadata by name. The value is never returned.
+	GetSecret(context.Context, *GetSecretRequest) (*SecretResponse, error)
+	// List workspace secret metadata. Values are never returned.
+	ListSecrets(context.Context, *ListSecretsRequest) (*ListSecretsResponse, error)
+	// Replace a workspace secret's value, description, or labels.
+	UpdateSecret(context.Context, *UpdateSecretRequest) (*SecretResponse, error)
+	// Delete a workspace secret by name.
+	DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error)
+	// Return a workspace secret's plaintext value to a control-plane caller.
+	// Disabled unless the gateway sets enable_secret_reveal. Only directly
+	// authenticated mTLS operators may call this method. Every call is audited.
+	RevealSecret(context.Context, *RevealSecretRequest) (*RevealSecretResponse, error)
+	// Get sandbox settings by id (called by users, and by supervisors at startup
+	// and in their poll loop). A supervisor whose session pushes configuration
+	// receives later updates over ConnectSupervisor and stops polling.
 	GetSandboxConfig(context.Context, *sandboxv1.GetSandboxConfigRequest) (*sandboxv1.GetSandboxConfigResponse, error)
 	// Get gateway-global settings (read-only runtime configuration; any
 	// authenticated user may read these without requiring Platform Admin).
@@ -1349,11 +1540,16 @@ type OpenShellServer interface {
 	ReportProviderReadiness(context.Context, *ReportProviderReadinessRequest) (*ReportProviderReadinessResponse, error)
 	// Register startup and acknowledge an exact validated runtime configuration.
 	ReportSandboxConfiguration(context.Context, *ReportSandboxConfigurationRequest) (*ReportSandboxConfigurationResponse, error)
-	// Get provider environment for a sandbox (called by sandbox supervisor at startup).
+	// Get provider environment for a sandbox (called by the sandbox supervisor at
+	// startup and by its poll loop). Polling projection of the provider
+	// environment delivered over ConnectSupervisor; removed with the polling RPCs.
 	GetSandboxProviderEnvironment(context.Context, *GetSandboxProviderEnvironmentRequest) (*GetSandboxProviderEnvironmentResponse, error)
 	// Exchange a stored provider subject token for an intermediate token scoped
 	// to the calling supervisor's SPIFFE identity.
 	ExchangeProviderSubjectToken(context.Context, *ExchangeProviderSubjectTokenRequest) (*ExchangeProviderSubjectTokenResponse, error)
+	// Obtain the final provider token for the authenticated sandbox session.
+	// SPIFFE assertions and intermediate credentials remain in the gateway.
+	GetSandboxProviderAccessToken(context.Context, *GetSandboxProviderAccessTokenRequest) (*GetSandboxProviderAccessTokenResponse, error)
 	// Fetch recent sandbox logs (one-shot).
 	GetSandboxLogs(context.Context, *GetSandboxLogsRequest) (*GetSandboxLogsResponse, error)
 	// Push sandbox supervisor logs to the server (client-streaming).
@@ -1362,9 +1558,11 @@ type OpenShellServer interface {
 	//
 	// The supervisor opens this stream at startup and keeps it alive for the
 	// sandbox lifetime. The gateway uses it to coordinate relay channels for
-	// SSH connect, ExecSandbox, and targetable sandbox services. Raw service
-	// bytes flow over RelayStream calls (separate HTTP/2 streams on the same
-	// connection), not over this stream.
+	// SSH connect, ExecSandbox, targetable sandbox services, and configuration
+	// delivery. Supervisors advertise optional stream features in
+	// SupervisorHello, and the gateway sends only payloads the supervisor
+	// advertises. Raw service bytes flow over RelayStream calls (separate HTTP/2
+	// streams on the same connection), not over this stream.
 	ConnectSupervisor(grpc.BidiStreamingServer[SupervisorMessage, GatewayMessage]) error
 	// Persist the canonical main process result before the supervisor exits.
 	ReportMainProcessExit(context.Context, *ReportMainProcessExitRequest) (*ReportMainProcessExitResponse, error)
@@ -1394,6 +1592,9 @@ type OpenShellServer interface {
 	PeerReportProviderReadiness(context.Context, *ReportProviderReadinessRequest) (*ReportProviderReadinessResponse, error)
 	PeerReportEndpointStatus(context.Context, *ReportEndpointStatusRequest) (*ReportEndpointStatusResponse, error)
 	PeerGetSandboxProviderStatus(context.Context, *GetSandboxProviderStatusRequest) (*GetSandboxProviderStatusResponse, error)
+	// Best-effort notification to the replica that owns a supervisor session.
+	// The receiver rebuilds snapshots from authoritative state.
+	PeerNotifyConfigUpdate(context.Context, *PeerNotifyConfigUpdateRequest) (*PeerNotifyConfigUpdateResponse, error)
 	// Watch a sandbox and stream updates.
 	//
 	// This stream can include:
@@ -1510,6 +1711,12 @@ func (UnimplementedOpenShellServer) StopSandbox(context.Context, *StopSandboxReq
 func (UnimplementedOpenShellServer) StartSandbox(context.Context, *StartSandboxRequest) (*SandboxResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartSandbox not implemented")
 }
+func (UnimplementedOpenShellServer) SuspendSandbox(context.Context, *SuspendSandboxRequest) (*SandboxResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SuspendSandbox not implemented")
+}
+func (UnimplementedOpenShellServer) ResumeSandbox(context.Context, *ResumeSandboxRequest) (*SandboxResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResumeSandbox not implemented")
+}
 func (UnimplementedOpenShellServer) CreateSshSession(context.Context, *CreateSshSessionRequest) (*CreateSshSessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateSshSession not implemented")
 }
@@ -1576,6 +1783,9 @@ func (UnimplementedOpenShellServer) ConfigureProviderRefresh(context.Context, *C
 func (UnimplementedOpenShellServer) RotateProviderCredential(context.Context, *RotateProviderCredentialRequest) (*RotateProviderCredentialResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RotateProviderCredential not implemented")
 }
+func (UnimplementedOpenShellServer) InlineProviderRefreshSecrets(context.Context, *InlineProviderRefreshSecretsRequest) (*InlineProviderRefreshSecretsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method InlineProviderRefreshSecrets not implemented")
+}
 func (UnimplementedOpenShellServer) DeleteProviderRefresh(context.Context, *DeleteProviderRefreshRequest) (*DeleteProviderRefreshResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteProviderRefresh not implemented")
 }
@@ -1584,6 +1794,24 @@ func (UnimplementedOpenShellServer) DeleteProvider(context.Context, *DeleteProvi
 }
 func (UnimplementedOpenShellServer) DeleteProviderProfile(context.Context, *DeleteProviderProfileRequest) (*DeleteProviderProfileResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteProviderProfile not implemented")
+}
+func (UnimplementedOpenShellServer) CreateSecret(context.Context, *CreateSecretRequest) (*SecretResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSecret not implemented")
+}
+func (UnimplementedOpenShellServer) GetSecret(context.Context, *GetSecretRequest) (*SecretResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSecret not implemented")
+}
+func (UnimplementedOpenShellServer) ListSecrets(context.Context, *ListSecretsRequest) (*ListSecretsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSecrets not implemented")
+}
+func (UnimplementedOpenShellServer) UpdateSecret(context.Context, *UpdateSecretRequest) (*SecretResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateSecret not implemented")
+}
+func (UnimplementedOpenShellServer) DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteSecret not implemented")
+}
+func (UnimplementedOpenShellServer) RevealSecret(context.Context, *RevealSecretRequest) (*RevealSecretResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RevealSecret not implemented")
 }
 func (UnimplementedOpenShellServer) GetSandboxConfig(context.Context, *sandboxv1.GetSandboxConfigRequest) (*sandboxv1.GetSandboxConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSandboxConfig not implemented")
@@ -1618,6 +1846,9 @@ func (UnimplementedOpenShellServer) GetSandboxProviderEnvironment(context.Contex
 func (UnimplementedOpenShellServer) ExchangeProviderSubjectToken(context.Context, *ExchangeProviderSubjectTokenRequest) (*ExchangeProviderSubjectTokenResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ExchangeProviderSubjectToken not implemented")
 }
+func (UnimplementedOpenShellServer) GetSandboxProviderAccessToken(context.Context, *GetSandboxProviderAccessTokenRequest) (*GetSandboxProviderAccessTokenResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSandboxProviderAccessToken not implemented")
+}
 func (UnimplementedOpenShellServer) GetSandboxLogs(context.Context, *GetSandboxLogsRequest) (*GetSandboxLogsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSandboxLogs not implemented")
 }
@@ -1647,6 +1878,9 @@ func (UnimplementedOpenShellServer) PeerReportEndpointStatus(context.Context, *R
 }
 func (UnimplementedOpenShellServer) PeerGetSandboxProviderStatus(context.Context, *GetSandboxProviderStatusRequest) (*GetSandboxProviderStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PeerGetSandboxProviderStatus not implemented")
+}
+func (UnimplementedOpenShellServer) PeerNotifyConfigUpdate(context.Context, *PeerNotifyConfigUpdateRequest) (*PeerNotifyConfigUpdateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PeerNotifyConfigUpdate not implemented")
 }
 func (UnimplementedOpenShellServer) WatchSandbox(*WatchSandboxRequest, grpc.ServerStreamingServer[SandboxStreamEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchSandbox not implemented")
@@ -2050,6 +2284,42 @@ func _OpenShell_StartSandbox_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenShell_SuspendSandbox_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SuspendSandboxRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).SuspendSandbox(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_SuspendSandbox_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).SuspendSandbox(ctx, req.(*SuspendSandboxRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_ResumeSandbox_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResumeSandboxRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).ResumeSandbox(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_ResumeSandbox_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).ResumeSandbox(ctx, req.(*ResumeSandboxRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenShell_CreateSshSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateSshSessionRequest)
 	if err := dec(in); err != nil {
@@ -2417,6 +2687,24 @@ func _OpenShell_RotateProviderCredential_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenShell_InlineProviderRefreshSecrets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InlineProviderRefreshSecretsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).InlineProviderRefreshSecrets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_InlineProviderRefreshSecrets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).InlineProviderRefreshSecrets(ctx, req.(*InlineProviderRefreshSecretsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenShell_DeleteProviderRefresh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteProviderRefreshRequest)
 	if err := dec(in); err != nil {
@@ -2467,6 +2755,114 @@ func _OpenShell_DeleteProviderProfile_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenShellServer).DeleteProviderProfile(ctx, req.(*DeleteProviderProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_CreateSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).CreateSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_CreateSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).CreateSecret(ctx, req.(*CreateSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_GetSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).GetSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_GetSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).GetSecret(ctx, req.(*GetSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_ListSecrets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSecretsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).ListSecrets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_ListSecrets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).ListSecrets(ctx, req.(*ListSecretsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_UpdateSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).UpdateSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_UpdateSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).UpdateSecret(ctx, req.(*UpdateSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_DeleteSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).DeleteSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_DeleteSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).DeleteSecret(ctx, req.(*DeleteSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_RevealSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevealSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).RevealSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_RevealSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).RevealSecret(ctx, req.(*RevealSecretRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2669,6 +3065,24 @@ func _OpenShell_ExchangeProviderSubjectToken_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenShell_GetSandboxProviderAccessToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSandboxProviderAccessTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).GetSandboxProviderAccessToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_GetSandboxProviderAccessToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).GetSandboxProviderAccessToken(ctx, req.(*GetSandboxProviderAccessTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenShell_GetSandboxLogs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetSandboxLogsRequest)
 	if err := dec(in); err != nil {
@@ -2801,6 +3215,24 @@ func _OpenShell_PeerGetSandboxProviderStatus_Handler(srv interface{}, ctx contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenShellServer).PeerGetSandboxProviderStatus(ctx, req.(*GetSandboxProviderStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenShell_PeerNotifyConfigUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PeerNotifyConfigUpdateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).PeerNotifyConfigUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_PeerNotifyConfigUpdate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).PeerNotifyConfigUpdate(ctx, req.(*PeerNotifyConfigUpdateRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3220,6 +3652,14 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenShell_StartSandbox_Handler,
 		},
 		{
+			MethodName: "SuspendSandbox",
+			Handler:    _OpenShell_SuspendSandbox_Handler,
+		},
+		{
+			MethodName: "ResumeSandbox",
+			Handler:    _OpenShell_ResumeSandbox_Handler,
+		},
+		{
 			MethodName: "CreateSshSession",
 			Handler:    _OpenShell_CreateSshSession_Handler,
 		},
@@ -3296,6 +3736,10 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenShell_RotateProviderCredential_Handler,
 		},
 		{
+			MethodName: "InlineProviderRefreshSecrets",
+			Handler:    _OpenShell_InlineProviderRefreshSecrets_Handler,
+		},
+		{
 			MethodName: "DeleteProviderRefresh",
 			Handler:    _OpenShell_DeleteProviderRefresh_Handler,
 		},
@@ -3306,6 +3750,30 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteProviderProfile",
 			Handler:    _OpenShell_DeleteProviderProfile_Handler,
+		},
+		{
+			MethodName: "CreateSecret",
+			Handler:    _OpenShell_CreateSecret_Handler,
+		},
+		{
+			MethodName: "GetSecret",
+			Handler:    _OpenShell_GetSecret_Handler,
+		},
+		{
+			MethodName: "ListSecrets",
+			Handler:    _OpenShell_ListSecrets_Handler,
+		},
+		{
+			MethodName: "UpdateSecret",
+			Handler:    _OpenShell_UpdateSecret_Handler,
+		},
+		{
+			MethodName: "DeleteSecret",
+			Handler:    _OpenShell_DeleteSecret_Handler,
+		},
+		{
+			MethodName: "RevealSecret",
+			Handler:    _OpenShell_RevealSecret_Handler,
 		},
 		{
 			MethodName: "GetSandboxConfig",
@@ -3352,6 +3820,10 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenShell_ExchangeProviderSubjectToken_Handler,
 		},
 		{
+			MethodName: "GetSandboxProviderAccessToken",
+			Handler:    _OpenShell_GetSandboxProviderAccessToken_Handler,
+		},
+		{
 			MethodName: "GetSandboxLogs",
 			Handler:    _OpenShell_GetSandboxLogs_Handler,
 		},
@@ -3374,6 +3846,10 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PeerGetSandboxProviderStatus",
 			Handler:    _OpenShell_PeerGetSandboxProviderStatus_Handler,
+		},
+		{
+			MethodName: "PeerNotifyConfigUpdate",
+			Handler:    _OpenShell_PeerNotifyConfigUpdate_Handler,
 		},
 		{
 			MethodName: "SubmitPolicyAnalysis",
@@ -3495,5 +3971,273 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 			ServerStreams: true,
 		},
 	},
+	Metadata: "openshell.proto",
+}
+
+const (
+	ServiceDiscovery_GetServiceRouteSnapshot_FullMethodName = "/openshell.v1.ServiceDiscovery/GetServiceRouteSnapshot"
+	ServiceDiscovery_WatchServiceRoutes_FullMethodName      = "/openshell.v1.ServiceDiscovery/WatchServiceRoutes"
+)
+
+// ServiceDiscoveryClient is the client API for ServiceDiscovery service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Application ingress consumers discover routes independently of sandbox management.
+type ServiceDiscoveryClient interface {
+	// Read installed, unexpired application routes in one explicit workspace.
+	GetServiceRouteSnapshot(ctx context.Context, in *GetServiceRouteSnapshotRequest, opts ...grpc.CallOption) (*GetServiceRouteSnapshotResponse, error)
+	// Full replacement views; reauthorize during the bounded watch lifetime.
+	WatchServiceRoutes(ctx context.Context, in *WatchServiceRoutesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchServiceRoutesResponse], error)
+}
+
+type serviceDiscoveryClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewServiceDiscoveryClient(cc grpc.ClientConnInterface) ServiceDiscoveryClient {
+	return &serviceDiscoveryClient{cc}
+}
+
+func (c *serviceDiscoveryClient) GetServiceRouteSnapshot(ctx context.Context, in *GetServiceRouteSnapshotRequest, opts ...grpc.CallOption) (*GetServiceRouteSnapshotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetServiceRouteSnapshotResponse)
+	err := c.cc.Invoke(ctx, ServiceDiscovery_GetServiceRouteSnapshot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *serviceDiscoveryClient) WatchServiceRoutes(ctx context.Context, in *WatchServiceRoutesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchServiceRoutesResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ServiceDiscovery_ServiceDesc.Streams[0], ServiceDiscovery_WatchServiceRoutes_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchServiceRoutesRequest, WatchServiceRoutesResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ServiceDiscovery_WatchServiceRoutesClient = grpc.ServerStreamingClient[WatchServiceRoutesResponse]
+
+// ServiceDiscoveryServer is the server API for ServiceDiscovery service.
+// All implementations must embed UnimplementedServiceDiscoveryServer
+// for forward compatibility.
+//
+// Application ingress consumers discover routes independently of sandbox management.
+type ServiceDiscoveryServer interface {
+	// Read installed, unexpired application routes in one explicit workspace.
+	GetServiceRouteSnapshot(context.Context, *GetServiceRouteSnapshotRequest) (*GetServiceRouteSnapshotResponse, error)
+	// Full replacement views; reauthorize during the bounded watch lifetime.
+	WatchServiceRoutes(*WatchServiceRoutesRequest, grpc.ServerStreamingServer[WatchServiceRoutesResponse]) error
+	mustEmbedUnimplementedServiceDiscoveryServer()
+}
+
+// UnimplementedServiceDiscoveryServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedServiceDiscoveryServer struct{}
+
+func (UnimplementedServiceDiscoveryServer) GetServiceRouteSnapshot(context.Context, *GetServiceRouteSnapshotRequest) (*GetServiceRouteSnapshotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetServiceRouteSnapshot not implemented")
+}
+func (UnimplementedServiceDiscoveryServer) WatchServiceRoutes(*WatchServiceRoutesRequest, grpc.ServerStreamingServer[WatchServiceRoutesResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchServiceRoutes not implemented")
+}
+func (UnimplementedServiceDiscoveryServer) mustEmbedUnimplementedServiceDiscoveryServer() {}
+func (UnimplementedServiceDiscoveryServer) testEmbeddedByValue()                          {}
+
+// UnsafeServiceDiscoveryServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ServiceDiscoveryServer will
+// result in compilation errors.
+type UnsafeServiceDiscoveryServer interface {
+	mustEmbedUnimplementedServiceDiscoveryServer()
+}
+
+func RegisterServiceDiscoveryServer(s grpc.ServiceRegistrar, srv ServiceDiscoveryServer) {
+	// If the following call panics, it indicates UnimplementedServiceDiscoveryServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ServiceDiscovery_ServiceDesc, srv)
+}
+
+func _ServiceDiscovery_GetServiceRouteSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetServiceRouteSnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ServiceDiscoveryServer).GetServiceRouteSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ServiceDiscovery_GetServiceRouteSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ServiceDiscoveryServer).GetServiceRouteSnapshot(ctx, req.(*GetServiceRouteSnapshotRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ServiceDiscovery_WatchServiceRoutes_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchServiceRoutesRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(ServiceDiscoveryServer).WatchServiceRoutes(m, &grpc.GenericServerStream[WatchServiceRoutesRequest, WatchServiceRoutesResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ServiceDiscovery_WatchServiceRoutesServer = grpc.ServerStreamingServer[WatchServiceRoutesResponse]
+
+// ServiceDiscovery_ServiceDesc is the grpc.ServiceDesc for ServiceDiscovery service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ServiceDiscovery_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "openshell.v1.ServiceDiscovery",
+	HandlerType: (*ServiceDiscoveryServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetServiceRouteSnapshot",
+			Handler:    _ServiceDiscovery_GetServiceRouteSnapshot_Handler,
+		},
+	},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchServiceRoutes",
+			Handler:       _ServiceDiscovery_WatchServiceRoutes_Handler,
+			ServerStreams: true,
+		},
+	},
+	Metadata: "openshell.proto",
+}
+
+const (
+	SandboxUpdates_UpdateSandbox_FullMethodName = "/openshell.v1.SandboxUpdates/UpdateSandbox"
+)
+
+// SandboxUpdatesClient is the client API for SandboxUpdates service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Optional sandbox mutations are separate from OpenShell so existing generated
+// OpenShell server implementations remain source-compatible.
+type SandboxUpdatesClient interface {
+	// Update the workload image, command, environment, labels, or annotations of a
+	// stopped sandbox while preserving its identity and retained storage. Requires
+	// compute-driver support for the selected changes and explicit gateway activation
+	// of sandbox updates.
+	UpdateSandbox(ctx context.Context, in *UpdateSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error)
+}
+
+type sandboxUpdatesClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewSandboxUpdatesClient(cc grpc.ClientConnInterface) SandboxUpdatesClient {
+	return &sandboxUpdatesClient{cc}
+}
+
+func (c *sandboxUpdatesClient) UpdateSandbox(ctx context.Context, in *UpdateSandboxRequest, opts ...grpc.CallOption) (*SandboxResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SandboxResponse)
+	err := c.cc.Invoke(ctx, SandboxUpdates_UpdateSandbox_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SandboxUpdatesServer is the server API for SandboxUpdates service.
+// All implementations must embed UnimplementedSandboxUpdatesServer
+// for forward compatibility.
+//
+// Optional sandbox mutations are separate from OpenShell so existing generated
+// OpenShell server implementations remain source-compatible.
+type SandboxUpdatesServer interface {
+	// Update the workload image, command, environment, labels, or annotations of a
+	// stopped sandbox while preserving its identity and retained storage. Requires
+	// compute-driver support for the selected changes and explicit gateway activation
+	// of sandbox updates.
+	UpdateSandbox(context.Context, *UpdateSandboxRequest) (*SandboxResponse, error)
+	mustEmbedUnimplementedSandboxUpdatesServer()
+}
+
+// UnimplementedSandboxUpdatesServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedSandboxUpdatesServer struct{}
+
+func (UnimplementedSandboxUpdatesServer) UpdateSandbox(context.Context, *UpdateSandboxRequest) (*SandboxResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateSandbox not implemented")
+}
+func (UnimplementedSandboxUpdatesServer) mustEmbedUnimplementedSandboxUpdatesServer() {}
+func (UnimplementedSandboxUpdatesServer) testEmbeddedByValue()                        {}
+
+// UnsafeSandboxUpdatesServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to SandboxUpdatesServer will
+// result in compilation errors.
+type UnsafeSandboxUpdatesServer interface {
+	mustEmbedUnimplementedSandboxUpdatesServer()
+}
+
+func RegisterSandboxUpdatesServer(s grpc.ServiceRegistrar, srv SandboxUpdatesServer) {
+	// If the following call panics, it indicates UnimplementedSandboxUpdatesServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&SandboxUpdates_ServiceDesc, srv)
+}
+
+func _SandboxUpdates_UpdateSandbox_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateSandboxRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SandboxUpdatesServer).UpdateSandbox(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SandboxUpdates_UpdateSandbox_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SandboxUpdatesServer).UpdateSandbox(ctx, req.(*UpdateSandboxRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// SandboxUpdates_ServiceDesc is the grpc.ServiceDesc for SandboxUpdates service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var SandboxUpdates_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "openshell.v1.SandboxUpdates",
+	HandlerType: (*SandboxUpdatesServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "UpdateSandbox",
+			Handler:    _SandboxUpdates_UpdateSandbox_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
 	Metadata: "openshell.proto",
 }

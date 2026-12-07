@@ -1,9 +1,9 @@
 # Runs the extension against the pinned OpenShell release with a real gateway,
 # supervisor and sandbox on the Docker driver, once for the identity checks and
 # once with the run's behavior scored into a pinned agent-trust-discovery.
-# Slower than the unit suite and dependent on GitHub's Docker daemon and
-# ghcr.io, so it runs on pushes to main, on pull requests that touch what it
-# exercises, and on demand. Neither job is a required status check.
+# Slower than the unit suite and dependent on GitHub's Docker daemon, quay.io
+# and nvcr.io, so it runs on pushes to main, on pull requests that touch what
+# it exercises, and on demand. Neither job is a required status check.
 name: OpenShell smoke
 
 on:

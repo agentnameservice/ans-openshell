@@ -14,7 +14,8 @@ const (
 	// CallerGateway is the gateway itself (Describe, ValidateConfig, Evaluate on
 	// interceptors).
 	CallerGateway CallerKind = "gateway"
-	// CallerSupervisor is a sandbox supervisor (Describe, EvaluateHttpRequest).
+	// CallerSupervisor is a sandbox supervisor (Describe,
+	// EvaluateHttpRequestHook).
 	CallerSupervisor CallerKind = "supervisor"
 )
 

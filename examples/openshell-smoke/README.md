@@ -3,8 +3,8 @@
 Runs `ans-openshell-middleware` and `ans-reference-callee` against a real OpenShell gateway,
 supervisor and sandbox, and asserts the identity guarantees the middleware makes. The in-process
 demo (`make demo`) plays the supervisor itself; this test shows what only a real runtime can:
-that OpenShell invokes the service, applies its header mutations before the request leaves,
-and blocks the request when the service is down.
+that OpenShell invokes the service over HTTP hooks, applies its header mutations before the
+request leaves, and blocks the request when the service is down.
 
 > OpenShell's supervisor-middleware contract is a research preview upstream and may change.
 > The test pins one OpenShell release, and one agent-trust-discovery release for the behavior
@@ -20,8 +20,8 @@ make openshell-smoke
 1. Builds the middleware, the callee and the fixture generator from this checkout, and a
    workload image ([workload/Dockerfile](workload/Dockerfile)): OpenShell's default workload
    image plus `curl`, the one binary the policy lets reach the callee.
-2. Downloads the pinned OpenShell CLI and gateway release assets, verifies their SHA-256
-   against [openshell-release.env](openshell-release.env), and caches them under
+2. Downloads the pinned OpenShell CLI, gateway and Docker driver release assets, verifies
+   their SHA-256 against [openshell-release.env](openshell-release.env), and caches them under
    `~/.cache/ans-openshell-smoke`.
 3. Mints everything a deployment normally receives from elsewhere into a temporary directory:
    a fixture transparency-log root key; one registered identity with its key, certificate,
@@ -30,7 +30,9 @@ make openshell-smoke
    repository holds no key material and the production transparency log is never contacted.
 4. Starts the callee, the middleware (TLS, gateway JWTs verified) and an OpenShell gateway on
    the Docker driver with the middleware registered under
-   `binding_policy = "allowlist"` and `bindings = ["http_request_pre_credentials"]`.
+   `binding_policy = "allowlist"` and `bindings = ["http_request_pre_credentials"]`, and
+   confirms from `gateway info` that the middleware requires the HTTP hooks capability, which
+   is what makes OpenShell call it over hooks.
 5. Creates a sandbox with [policy.template.yaml](policy.template.yaml), reads its
    gateway-issued id, approves exactly that id for the identity in the middleware's
    `sandbox_identities`, and restarts the middleware.
@@ -41,9 +43,15 @@ make openshell-smoke
 |-------|----------------------|
 | Authorized sandbox | A plain `POST /v1/tasks` from the workload reaches the callee signed; the callee returns the operator-assigned ANS name and agent id. |
 | Forged identity headers | `DPoP`, `X-SCITT-Receipt` and `X-ANS-Status-Token` set by the workload are overwritten; the callee still verifies the assigned identity. |
-| Unsigned direct request | A request to the callee that bypasses OpenShell is rejected with `401`, and the callee logs the rejection. This arms the sentinel the next two checks use. |
+| No body | A `POST /v1/tasks` without a body is signed over the empty body; the callee verifies the assigned identity and reports zero body bytes. |
+| Unsigned direct request | A request to the callee that bypasses OpenShell is rejected with `401`, and the callee logs the rejection. This arms the sentinel the checks below use. |
 | Unapproved sandbox | A second sandbox whose id is not in `sandbox_identities` gets `403 middleware_denied` with reason `ans_identity_unauthorized`; the callee's log does not grow, so it never saw the request. |
 | Middleware unavailable | With the middleware stopped, the request gets `403 middleware_failed` (`on_error: fail_closed`); the callee's log does not grow. |
+| Encoded body | A request with `Content-Encoding: gzip` gets `403 middleware_denied` with reason `ans_body_encoded`: OpenShell hands an encoded body to no middleware, so the proof could not bind it. The callee's log does not grow. |
+| Placeholder header | A request whose `DPoP` header carries a credential placeholder gets `403 middleware_failed` with failure code `header_mutation_protected_header`: OpenShell hides such a header from the middleware and refuses the overwrite. The callee's log does not grow. |
+
+The last two checks run after the behavior checks below when `--with-trust-index` is set, because
+a middleware denial in the approved sandbox's records makes the hydrator withhold its score.
 
 Replay and body tampering are covered by the verifier's own tests and by `make demo`, and are
 reported there, not here.
@@ -62,9 +70,10 @@ turns on OpenShell's OCSF JSON export for the run's sandboxes. The Trust Index l
 registration this repository ships for operators,
 [deploy/examples/trust-index-score-signals.yaml](../../deploy/examples/trust-index-score-signals.yaml),
 and a profile that names only that signal, at weight 0. Right after the sandbox is created the
-run proves the export is live, so that check prints before the identity checks; after them it
-makes one request the policy does not allow, collects the supervisor's OCSF records, scores them
-with the hydrator built from this checkout and reads the score back. Five more checks:
+run proves the export is live, so that check prints before the identity checks; after the
+middleware-unavailable check it makes one request the policy does not allow, collects the
+supervisor's OCSF records, scores them with the hydrator built from this checkout and reads the
+score back. Five more checks:
 
 | Check | Expected observation |
 |-------|----------------------|
@@ -85,20 +94,27 @@ pinned third-party binary, verified the same way as the OpenShell assets.
 
 ## Requirements
 
-- Linux (x86_64 or arm64) or macOS on Apple silicon, with Bash, `curl`, `jq`, `tar`,
+- Linux (x86_64 or arm64) or macOS on Apple silicon, with Bash, `curl`, `jq`, `ps`, `tar`,
   `sha256sum` or `shasum`, and Go.
 - A Docker daemon reachable over the Unix socket named by the current `docker context`, with
   host networking for the supervisor container (the OpenShell Docker driver's default), and
-  access to `ghcr.io` and `nvcr.io` for the pinned supervisor and sandbox runtime images and
-  the workload base image.
+  access to `quay.io` for the pinned supervisor and sandbox runtime images and to `nvcr.io`
+  for the workload base image.
 - A non-loopback IPv4 address on this machine that containers can reach. It is detected
   automatically; set `ANS_SMOKE_HOST` to override. For the duration of the run the gateway
   (mTLS), the middleware (TLS, gateway JWTs) and the callee (DPoP-verified) listen on all
   interfaces so the supervisor, which runs in the daemon's network namespace, can reach them.
 
-The test never touches an existing OpenShell installation: it points `XDG_CONFIG_HOME`,
-`XDG_STATE_HOME` and `OPENSHELL_LOCAL_TLS_DIR` at its temporary directory, so the gateway's
-database, TLS bundle and the CLI's gateway registration all live and die with the run. On the
+The test never touches an existing OpenShell installation: it clears every `OPENSHELL_` variable
+the calling shell holds, and it points `XDG_CONFIG_HOME` and `OPENSHELL_LOCAL_TLS_DIR` at its
+temporary directory and `XDG_STATE_HOME` at a directory of its own, `/tmp/ans-smoke.<pid>.*`, so
+the gateway's database, TLS bundle, state and the CLI's gateway registration all live and die
+with the run. The gateway binds its Docker driver's Unix socket under the state directory, and
+under the temporary directory that path is too long for a socket on macOS. The state directory
+holds the gateway's key-encryption key, so the harness removes it when the run ends, pass or
+fail, and the next run removes one left by a run that died.
+The gateway loads the Docker driver from the run directory (`driver_dir`), never one installed
+on this machine, and the run sets `OPENSHELL_TELEMETRY_ENABLED=false`. On the
 Docker daemon its gateway works under a `sandbox_label` of its own, `ans-openshell-smoke-<pid>`,
 so the startup reconciliation that removes a gateway's stray supervisor containers cannot reach
 another gateway's sandboxes, whether that gateway belongs to an OpenShell install or to a
@@ -137,8 +153,8 @@ fixtures minted so the middleware's JWKS matches.
 
 | Artifact | Pin | Verified by |
 |----------|-----|-------------|
-| OpenShell CLI and gateway tarballs | SHA-256 per asset in [openshell-release.env](openshell-release.env) | `smoke.sh`, every run, before extraction into the run directory |
-| Vendored extension protos | `OPENSHELL_COMMIT` in the same file | CI's proto-drift job diffs them against that commit |
+| OpenShell CLI, gateway and Docker driver tarballs | SHA-256 per asset in [openshell-release.env](openshell-release.env) | `smoke.sh`, every run, before extraction into the run directory |
+| Vendored protos | `OPENSHELL_COMMIT` in the same file | CI's proto-drift job checks that the commit is the release tag's and that `third_party/openshell/VERSION` names it, and diffs every vendored file against it |
 | Supervisor and sandbox runtime images | manifest-list digests in the same file, passed to the gateway as `supervisor_image` and `sandbox_runtime_image` | the container engine, by digest |
 | Workload base image | manifest-list digest in [workload/Dockerfile](workload/Dockerfile) | the container engine, by digest |
 | agent-trust-discovery tarball (`--with-trust-index`) | SHA-256 per platform in [trust-index-release.env](trust-index-release.env), copied from the release's `checksums.txt` (the release publishes no signature or attestation, so the digest and the tarball come from the same page); `TRUST_INDEX_COMMIT` is printed in the run summary | `smoke.sh`, every run, before extraction into the run directory |
@@ -168,12 +184,15 @@ the upstream contribution and is not part of this repository.
 
 ## Updating the OpenShell pin
 
-1. Edit [openshell-release.env](openshell-release.env): the version, the tag's commit, and the
-   SHA-256 of each asset from the release's `openshell-checksums-sha256.txt` and
-   `openshell-gateway-checksums-sha256.txt`.
-2. Re-pin the vendored contract (`third_party/openshell`, then `make proto`) if the proto-drift
-   job reports a difference at the new commit.
-3. Run `make openshell-smoke`.
+1. Edit [openshell-release.env](openshell-release.env): the version, the tag's commit, the
+   SHA-256 of each asset from the release's `openshell-checksums-sha256.txt` (CLI and Docker
+   driver) and `openshell-gateway-checksums-sha256.txt`, and the two runtime image digests.
+   Check each asset against the build provenance the release publishes:
+   `gh attestation verify <asset>.tar.gz --repo ai-openshell/openshell --source-digest <commit>`.
+2. Re-pin the vendored contract: copy every file in `third_party/openshell/proto` from the new
+   commit, set that commit and its date in `third_party/openshell/VERSION`, and run `make proto`.
+   The proto-drift job fails until all three agree with the pin.
+3. Run `make openshell-smoke` and `make openshell-smoke-trust-index`.
 
 ## Updating the Trust Index pin
 

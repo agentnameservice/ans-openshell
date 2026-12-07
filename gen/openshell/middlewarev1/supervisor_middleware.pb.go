@@ -27,7 +27,149 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// HTTP hooks body lifecycle a stage selects at preflight.
+type HttpBodyMode int32
+
+const (
+	HttpBodyMode_HTTP_BODY_MODE_UNSPECIFIED HttpBodyMode = 0
+	// One complete body and one terminal result. OpenShell holds the body in
+	// memory, up to the selected max_body_bytes. A larger body, such as a
+	// chunked body without a declared length, fails the exchange; OpenShell
+	// does not fall back to DUPLEX.
+	HttpBodyMode_HTTP_BODY_MODE_WHOLE_BODY HttpBodyMode = 1
+	// Independent ordered input and output streams. The stage returns every
+	// output byte and owns any working storage. No total time limit, and no
+	// total size limit unless limits.max_output_body_bytes is set.
+	HttpBodyMode_HTTP_BODY_MODE_DUPLEX HttpBodyMode = 2
+)
+
+// Enum value maps for HttpBodyMode.
+var (
+	HttpBodyMode_name = map[int32]string{
+		0: "HTTP_BODY_MODE_UNSPECIFIED",
+		1: "HTTP_BODY_MODE_WHOLE_BODY",
+		2: "HTTP_BODY_MODE_DUPLEX",
+	}
+	HttpBodyMode_value = map[string]int32{
+		"HTTP_BODY_MODE_UNSPECIFIED": 0,
+		"HTTP_BODY_MODE_WHOLE_BODY":  1,
+		"HTTP_BODY_MODE_DUPLEX":      2,
+	}
+)
+
+func (x HttpBodyMode) Enum() *HttpBodyMode {
+	p := new(HttpBodyMode)
+	*p = x
+	return p
+}
+
+func (x HttpBodyMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HttpBodyMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_supervisor_middleware_proto_enumTypes[0].Descriptor()
+}
+
+func (HttpBodyMode) Type() protoreflect.EnumType {
+	return &file_supervisor_middleware_proto_enumTypes[0]
+}
+
+func (x HttpBodyMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HttpBodyMode.Descriptor instead.
+func (HttpBodyMode) EnumDescriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{0}
+}
+
+// Why OpenShell does not offer a body mode for a message.
+type HttpBodyUnavailableReason int32
+
+const (
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_UNSPECIFIED HttpBodyUnavailableReason = 0
+	// The response has no body: the request method is HEAD, or the status is
+	// 1xx, 204, or 304.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_BODYLESS HttpBodyUnavailableReason = 1
+	// The response carries part of a representation: status 206, a
+	// Content-Range header, or multipart/byteranges content.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_PARTIAL HttpBodyUnavailableReason = 2
+	// Cache-Control no-transform forbids changing the response body.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_NO_TRANSFORM HttpBodyUnavailableReason = 3
+	// The request or response body has a content coding other than identity.
+	// Middleware would only see the encoded bytes. The sandbox chooses a
+	// request's coding, so a stage that must see request bodies denies an
+	// encoded one. When a response stage may select a body mode, OpenShell
+	// sends Accept-Encoding: identity upstream, so an encoded response means
+	// the upstream ignored it.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_ENCODED HttpBodyUnavailableReason = 4
+	// The declared body length exceeds the stage's payload limit.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT HttpBodyUnavailableReason = 5
+	// The response is open-ended, such as text/event-stream or
+	// multipart/x-mixed-replace, and has no complete body to buffer.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_OPEN_ENDED HttpBodyUnavailableReason = 6
+	// The client could not detect a truncated response body, because the
+	// client request or the response status line uses HTTP/1.0 and the
+	// response cannot be chunked.
+	HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_TRUNCATION_UNDETECTABLE HttpBodyUnavailableReason = 7
+)
+
+// Enum value maps for HttpBodyUnavailableReason.
+var (
+	HttpBodyUnavailableReason_name = map[int32]string{
+		0: "HTTP_BODY_UNAVAILABLE_REASON_UNSPECIFIED",
+		1: "HTTP_BODY_UNAVAILABLE_REASON_BODYLESS",
+		2: "HTTP_BODY_UNAVAILABLE_REASON_PARTIAL",
+		3: "HTTP_BODY_UNAVAILABLE_REASON_NO_TRANSFORM",
+		4: "HTTP_BODY_UNAVAILABLE_REASON_ENCODED",
+		5: "HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT",
+		6: "HTTP_BODY_UNAVAILABLE_REASON_OPEN_ENDED",
+		7: "HTTP_BODY_UNAVAILABLE_REASON_TRUNCATION_UNDETECTABLE",
+	}
+	HttpBodyUnavailableReason_value = map[string]int32{
+		"HTTP_BODY_UNAVAILABLE_REASON_UNSPECIFIED":             0,
+		"HTTP_BODY_UNAVAILABLE_REASON_BODYLESS":                1,
+		"HTTP_BODY_UNAVAILABLE_REASON_PARTIAL":                 2,
+		"HTTP_BODY_UNAVAILABLE_REASON_NO_TRANSFORM":            3,
+		"HTTP_BODY_UNAVAILABLE_REASON_ENCODED":                 4,
+		"HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT":              5,
+		"HTTP_BODY_UNAVAILABLE_REASON_OPEN_ENDED":              6,
+		"HTTP_BODY_UNAVAILABLE_REASON_TRUNCATION_UNDETECTABLE": 7,
+	}
+)
+
+func (x HttpBodyUnavailableReason) Enum() *HttpBodyUnavailableReason {
+	p := new(HttpBodyUnavailableReason)
+	*p = x
+	return p
+}
+
+func (x HttpBodyUnavailableReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HttpBodyUnavailableReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_supervisor_middleware_proto_enumTypes[1].Descriptor()
+}
+
+func (HttpBodyUnavailableReason) Type() protoreflect.EnumType {
+	return &file_supervisor_middleware_proto_enumTypes[1]
+}
+
+func (x HttpBodyUnavailableReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HttpBodyUnavailableReason.Descriptor instead.
+func (HttpBodyUnavailableReason) EnumDescriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{1}
+}
+
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Controls which response-body units a stage receives.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBodyMode int32
 
 const (
@@ -74,11 +216,11 @@ func (x HttpResponseBodyMode) String() string {
 }
 
 func (HttpResponseBodyMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[0].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[2].Descriptor()
 }
 
 func (HttpResponseBodyMode) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[0]
+	return &file_supervisor_middleware_proto_enumTypes[2]
 }
 
 func (x HttpResponseBodyMode) Number() protoreflect.EnumNumber {
@@ -87,7 +229,7 @@ func (x HttpResponseBodyMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HttpResponseBodyMode.Descriptor instead.
 func (HttpResponseBodyMode) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{0}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{2}
 }
 
 // Stable reason OpenShell ended a middleware stage stream.
@@ -163,11 +305,11 @@ func (x MiddlewareSessionEndReason) String() string {
 }
 
 func (MiddlewareSessionEndReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[1].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[3].Descriptor()
 }
 
 func (MiddlewareSessionEndReason) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[1]
+	return &file_supervisor_middleware_proto_enumTypes[3]
 }
 
 func (x MiddlewareSessionEndReason) Number() protoreflect.EnumNumber {
@@ -176,17 +318,25 @@ func (x MiddlewareSessionEndReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MiddlewareSessionEndReason.Descriptor instead.
 func (MiddlewareSessionEndReason) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{1}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{3}
 }
 
 // Supervisor operation selected for middleware evaluation.
 type SupervisorMiddlewareOperation int32
 
 const (
-	SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_UNSPECIFIED       SupervisorMiddlewareOperation = 0
+	SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_UNSPECIFIED SupervisorMiddlewareOperation = 0
+	// An HTTP request at PRE_CREDENTIALS. OpenShell calls
+	// HttpHooks.EvaluateHttpRequestHook when the service requires the
+	// openshell.supervisor-middleware.http-hooks capability, and the
+	// deprecated EvaluateHttpRequest otherwise.
 	SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_REQUEST      SupervisorMiddlewareOperation = 1
 	SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_WEBSOCKET_MESSAGE SupervisorMiddlewareOperation = 2
-	SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_RESPONSE     SupervisorMiddlewareOperation = 3
+	// A final HTTP response at PRE_RETURN. OpenShell calls
+	// HttpHooks.EvaluateHttpResponseHook when the service requires the HTTP
+	// hooks capability, and the deprecated HttpResponsePreReturn.Evaluate
+	// otherwise.
+	SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_RESPONSE SupervisorMiddlewareOperation = 3
 )
 
 // Enum value maps for SupervisorMiddlewareOperation.
@@ -216,11 +366,11 @@ func (x SupervisorMiddlewareOperation) String() string {
 }
 
 func (SupervisorMiddlewareOperation) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[2].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[4].Descriptor()
 }
 
 func (SupervisorMiddlewareOperation) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[2]
+	return &file_supervisor_middleware_proto_enumTypes[4]
 }
 
 func (x SupervisorMiddlewareOperation) Number() protoreflect.EnumNumber {
@@ -229,7 +379,7 @@ func (x SupervisorMiddlewareOperation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SupervisorMiddlewareOperation.Descriptor instead.
 func (SupervisorMiddlewareOperation) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{2}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{4}
 }
 
 // Ordered phase within a supervisor operation.
@@ -266,11 +416,11 @@ func (x SupervisorMiddlewarePhase) String() string {
 }
 
 func (SupervisorMiddlewarePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[3].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[5].Descriptor()
 }
 
 func (SupervisorMiddlewarePhase) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[3]
+	return &file_supervisor_middleware_proto_enumTypes[5]
 }
 
 func (x SupervisorMiddlewarePhase) Number() protoreflect.EnumNumber {
@@ -279,7 +429,7 @@ func (x SupervisorMiddlewarePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SupervisorMiddlewarePhase.Descriptor instead.
 func (SupervisorMiddlewarePhase) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{3}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{5}
 }
 
 // WebSocketPreflightAction is the service's one-time scoping decision.
@@ -325,11 +475,11 @@ func (x WebSocketPreflightAction) String() string {
 }
 
 func (WebSocketPreflightAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[4].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[6].Descriptor()
 }
 
 func (WebSocketPreflightAction) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[4]
+	return &file_supervisor_middleware_proto_enumTypes[6]
 }
 
 func (x WebSocketPreflightAction) Number() protoreflect.EnumNumber {
@@ -338,7 +488,7 @@ func (x WebSocketPreflightAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WebSocketPreflightAction.Descriptor instead.
 func (WebSocketPreflightAction) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{4}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{6}
 }
 
 // Decision controls whether OpenShell continues processing the current
@@ -381,11 +531,11 @@ func (x Decision) String() string {
 }
 
 func (Decision) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[5].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[7].Descriptor()
 }
 
 func (Decision) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[5]
+	return &file_supervisor_middleware_proto_enumTypes[7]
 }
 
 func (x Decision) Number() protoreflect.EnumNumber {
@@ -394,7 +544,7 @@ func (x Decision) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Decision.Descriptor instead.
 func (Decision) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{5}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{7}
 }
 
 // ExistingHeaderAction controls how a header write behaves when the
@@ -439,11 +589,11 @@ func (x ExistingHeaderAction) String() string {
 }
 
 func (ExistingHeaderAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_supervisor_middleware_proto_enumTypes[6].Descriptor()
+	return file_supervisor_middleware_proto_enumTypes[8].Descriptor()
 }
 
 func (ExistingHeaderAction) Type() protoreflect.EnumType {
-	return &file_supervisor_middleware_proto_enumTypes[6]
+	return &file_supervisor_middleware_proto_enumTypes[8]
 }
 
 func (x ExistingHeaderAction) Number() protoreflect.EnumNumber {
@@ -452,7 +602,7 @@ func (x ExistingHeaderAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExistingHeaderAction.Descriptor instead.
 func (ExistingHeaderAction) EnumDescriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{6}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{8}
 }
 
 type MiddlewareDescribeRequest struct {
@@ -599,7 +749,12 @@ type MiddlewareBinding struct {
 	// Supported phase.
 	Phase SupervisorMiddlewarePhase `protobuf:"varint,2,opt,name=phase,proto3,enum=openshell.middleware.v1.SupervisorMiddlewarePhase" json:"phase,omitempty"`
 	// Maximum request body, WebSocket message, or response body unit/replacement.
-	// Required for payload-bearing operations.
+	// Required for payload-bearing operations. An HTTP binding of a service that
+	// requires the HTTP hooks capability may leave this zero: OpenShell
+	// then offers it no body modes, so it can only continue or deny at
+	// preflight. Such a binding is excluded from the comparison with the
+	// registration's operator-configured max_payload_bytes; every other binding
+	// uses the operator limit, which cannot exceed what that binding advertises.
 	MaxPayloadBytes uint64 `protobuf:"varint,3,opt,name=max_payload_bytes,json=maxPayloadBytes,proto3" json:"max_payload_bytes,omitempty"`
 	// Optional binding-specific RPC timeout. Empty uses the operator-configured
 	// service timeout, or the 500ms platform default when that is also omitted.
@@ -778,7 +933,2092 @@ func (x *ValidateConfigResponse) GetReason() string {
 	return ""
 }
 
+// HTTP hooks. One ordered event in a HttpHooks.EvaluateHttpRequestHook
+// stream. Preflight is always first and sees the preceding stage's completed
+// output headers. An inspect result is followed by begin
+// and exactly one body lifecycle: whole_body for WHOLE_BODY, or input_chunk
+// events ending with input_end for DUPLEX. session_end is best effort and has
+// no result.
+type HttpRequestHookEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Event:
+	//
+	//	*HttpRequestHookEvent_Preflight
+	//	*HttpRequestHookEvent_Begin
+	//	*HttpRequestHookEvent_WholeBody
+	//	*HttpRequestHookEvent_InputChunk
+	//	*HttpRequestHookEvent_InputEnd
+	//	*HttpRequestHookEvent_SessionEnd
+	Event         isHttpRequestHookEvent_Event `protobuf_oneof:"event"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpRequestHookEvent) Reset() {
+	*x = HttpRequestHookEvent{}
+	mi := &file_supervisor_middleware_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpRequestHookEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpRequestHookEvent) ProtoMessage() {}
+
+func (x *HttpRequestHookEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpRequestHookEvent.ProtoReflect.Descriptor instead.
+func (*HttpRequestHookEvent) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *HttpRequestHookEvent) GetEvent() isHttpRequestHookEvent_Event {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+func (x *HttpRequestHookEvent) GetPreflight() *HttpRequestHookPreflight {
+	if x != nil {
+		if x, ok := x.Event.(*HttpRequestHookEvent_Preflight); ok {
+			return x.Preflight
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookEvent) GetBegin() *HttpBegin {
+	if x != nil {
+		if x, ok := x.Event.(*HttpRequestHookEvent_Begin); ok {
+			return x.Begin
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookEvent) GetWholeBody() *HttpWholeBody {
+	if x != nil {
+		if x, ok := x.Event.(*HttpRequestHookEvent_WholeBody); ok {
+			return x.WholeBody
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookEvent) GetInputChunk() *HttpInputChunk {
+	if x != nil {
+		if x, ok := x.Event.(*HttpRequestHookEvent_InputChunk); ok {
+			return x.InputChunk
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookEvent) GetInputEnd() *HttpInputEnd {
+	if x != nil {
+		if x, ok := x.Event.(*HttpRequestHookEvent_InputEnd); ok {
+			return x.InputEnd
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookEvent) GetSessionEnd() *MiddlewareSessionEnd {
+	if x != nil {
+		if x, ok := x.Event.(*HttpRequestHookEvent_SessionEnd); ok {
+			return x.SessionEnd
+		}
+	}
+	return nil
+}
+
+type isHttpRequestHookEvent_Event interface {
+	isHttpRequestHookEvent_Event()
+}
+
+type HttpRequestHookEvent_Preflight struct {
+	Preflight *HttpRequestHookPreflight `protobuf:"bytes,1,opt,name=preflight,proto3,oneof"`
+}
+
+type HttpRequestHookEvent_Begin struct {
+	Begin *HttpBegin `protobuf:"bytes,2,opt,name=begin,proto3,oneof"`
+}
+
+type HttpRequestHookEvent_WholeBody struct {
+	WholeBody *HttpWholeBody `protobuf:"bytes,3,opt,name=whole_body,json=wholeBody,proto3,oneof"`
+}
+
+type HttpRequestHookEvent_InputChunk struct {
+	InputChunk *HttpInputChunk `protobuf:"bytes,4,opt,name=input_chunk,json=inputChunk,proto3,oneof"`
+}
+
+type HttpRequestHookEvent_InputEnd struct {
+	InputEnd *HttpInputEnd `protobuf:"bytes,5,opt,name=input_end,json=inputEnd,proto3,oneof"`
+}
+
+type HttpRequestHookEvent_SessionEnd struct {
+	SessionEnd *MiddlewareSessionEnd `protobuf:"bytes,6,opt,name=session_end,json=sessionEnd,proto3,oneof"`
+}
+
+func (*HttpRequestHookEvent_Preflight) isHttpRequestHookEvent_Event() {}
+
+func (*HttpRequestHookEvent_Begin) isHttpRequestHookEvent_Event() {}
+
+func (*HttpRequestHookEvent_WholeBody) isHttpRequestHookEvent_Event() {}
+
+func (*HttpRequestHookEvent_InputChunk) isHttpRequestHookEvent_Event() {}
+
+func (*HttpRequestHookEvent_InputEnd) isHttpRequestHookEvent_Event() {}
+
+func (*HttpRequestHookEvent_SessionEnd) isHttpRequestHookEvent_Event() {}
+
+// HTTP hooks. One ordered event in a HttpHooks.EvaluateHttpResponseHook
+// stream, in the order HttpRequestHookEvent describes.
+type HttpResponseHookEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Event:
+	//
+	//	*HttpResponseHookEvent_Preflight
+	//	*HttpResponseHookEvent_Begin
+	//	*HttpResponseHookEvent_WholeBody
+	//	*HttpResponseHookEvent_InputChunk
+	//	*HttpResponseHookEvent_InputEnd
+	//	*HttpResponseHookEvent_SessionEnd
+	Event         isHttpResponseHookEvent_Event `protobuf_oneof:"event"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpResponseHookEvent) Reset() {
+	*x = HttpResponseHookEvent{}
+	mi := &file_supervisor_middleware_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpResponseHookEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpResponseHookEvent) ProtoMessage() {}
+
+func (x *HttpResponseHookEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpResponseHookEvent.ProtoReflect.Descriptor instead.
+func (*HttpResponseHookEvent) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *HttpResponseHookEvent) GetEvent() isHttpResponseHookEvent_Event {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+func (x *HttpResponseHookEvent) GetPreflight() *HttpResponseHookPreflight {
+	if x != nil {
+		if x, ok := x.Event.(*HttpResponseHookEvent_Preflight); ok {
+			return x.Preflight
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookEvent) GetBegin() *HttpBegin {
+	if x != nil {
+		if x, ok := x.Event.(*HttpResponseHookEvent_Begin); ok {
+			return x.Begin
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookEvent) GetWholeBody() *HttpWholeBody {
+	if x != nil {
+		if x, ok := x.Event.(*HttpResponseHookEvent_WholeBody); ok {
+			return x.WholeBody
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookEvent) GetInputChunk() *HttpInputChunk {
+	if x != nil {
+		if x, ok := x.Event.(*HttpResponseHookEvent_InputChunk); ok {
+			return x.InputChunk
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookEvent) GetInputEnd() *HttpInputEnd {
+	if x != nil {
+		if x, ok := x.Event.(*HttpResponseHookEvent_InputEnd); ok {
+			return x.InputEnd
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookEvent) GetSessionEnd() *MiddlewareSessionEnd {
+	if x != nil {
+		if x, ok := x.Event.(*HttpResponseHookEvent_SessionEnd); ok {
+			return x.SessionEnd
+		}
+	}
+	return nil
+}
+
+type isHttpResponseHookEvent_Event interface {
+	isHttpResponseHookEvent_Event()
+}
+
+type HttpResponseHookEvent_Preflight struct {
+	Preflight *HttpResponseHookPreflight `protobuf:"bytes,1,opt,name=preflight,proto3,oneof"`
+}
+
+type HttpResponseHookEvent_Begin struct {
+	Begin *HttpBegin `protobuf:"bytes,2,opt,name=begin,proto3,oneof"`
+}
+
+type HttpResponseHookEvent_WholeBody struct {
+	WholeBody *HttpWholeBody `protobuf:"bytes,3,opt,name=whole_body,json=wholeBody,proto3,oneof"`
+}
+
+type HttpResponseHookEvent_InputChunk struct {
+	InputChunk *HttpInputChunk `protobuf:"bytes,4,opt,name=input_chunk,json=inputChunk,proto3,oneof"`
+}
+
+type HttpResponseHookEvent_InputEnd struct {
+	InputEnd *HttpInputEnd `protobuf:"bytes,5,opt,name=input_end,json=inputEnd,proto3,oneof"`
+}
+
+type HttpResponseHookEvent_SessionEnd struct {
+	SessionEnd *MiddlewareSessionEnd `protobuf:"bytes,6,opt,name=session_end,json=sessionEnd,proto3,oneof"`
+}
+
+func (*HttpResponseHookEvent_Preflight) isHttpResponseHookEvent_Event() {}
+
+func (*HttpResponseHookEvent_Begin) isHttpResponseHookEvent_Event() {}
+
+func (*HttpResponseHookEvent_WholeBody) isHttpResponseHookEvent_Event() {}
+
+func (*HttpResponseHookEvent_InputChunk) isHttpResponseHookEvent_Event() {}
+
+func (*HttpResponseHookEvent_InputEnd) isHttpResponseHookEvent_Event() {}
+
+func (*HttpResponseHookEvent_SessionEnd) isHttpResponseHookEvent_Event() {}
+
+// HTTP hooks. One ordered result in a HttpHooks.EvaluateHttpRequestHook
+// stream. Preflight requires preflight_result or deny. WHOLE_BODY ends with
+// whole_body_result or deny. DUPLEX sends output_start before any
+// output_chunk, even for an empty output, and ends with finish or deny. An
+// unset or unknown result fails the exchange closed.
+//
+// A service may close its result stream right after the result that ends its
+// part in the exchange (continue_without_body, whole_body_result, finish, or
+// deny), or keep it open until session_end. OpenShell accepts both.
+type HttpRequestHookResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*HttpRequestHookResult_PreflightResult
+	//	*HttpRequestHookResult_WholeBodyResult
+	//	*HttpRequestHookResult_OutputStart
+	//	*HttpRequestHookResult_OutputChunk
+	//	*HttpRequestHookResult_Finish
+	//	*HttpRequestHookResult_Deny
+	Result        isHttpRequestHookResult_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpRequestHookResult) Reset() {
+	*x = HttpRequestHookResult{}
+	mi := &file_supervisor_middleware_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpRequestHookResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpRequestHookResult) ProtoMessage() {}
+
+func (x *HttpRequestHookResult) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpRequestHookResult.ProtoReflect.Descriptor instead.
+func (*HttpRequestHookResult) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *HttpRequestHookResult) GetResult() isHttpRequestHookResult_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *HttpRequestHookResult) GetPreflightResult() *HttpPreflightResult {
+	if x != nil {
+		if x, ok := x.Result.(*HttpRequestHookResult_PreflightResult); ok {
+			return x.PreflightResult
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookResult) GetWholeBodyResult() *HttpWholeBodyResult {
+	if x != nil {
+		if x, ok := x.Result.(*HttpRequestHookResult_WholeBodyResult); ok {
+			return x.WholeBodyResult
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookResult) GetOutputStart() *HttpOutputStart {
+	if x != nil {
+		if x, ok := x.Result.(*HttpRequestHookResult_OutputStart); ok {
+			return x.OutputStart
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookResult) GetOutputChunk() *HttpOutputChunk {
+	if x != nil {
+		if x, ok := x.Result.(*HttpRequestHookResult_OutputChunk); ok {
+			return x.OutputChunk
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookResult) GetFinish() *HttpFinish {
+	if x != nil {
+		if x, ok := x.Result.(*HttpRequestHookResult_Finish); ok {
+			return x.Finish
+		}
+	}
+	return nil
+}
+
+func (x *HttpRequestHookResult) GetDeny() *HttpDenial {
+	if x != nil {
+		if x, ok := x.Result.(*HttpRequestHookResult_Deny); ok {
+			return x.Deny
+		}
+	}
+	return nil
+}
+
+type isHttpRequestHookResult_Result interface {
+	isHttpRequestHookResult_Result()
+}
+
+type HttpRequestHookResult_PreflightResult struct {
+	PreflightResult *HttpPreflightResult `protobuf:"bytes,1,opt,name=preflight_result,json=preflightResult,proto3,oneof"`
+}
+
+type HttpRequestHookResult_WholeBodyResult struct {
+	WholeBodyResult *HttpWholeBodyResult `protobuf:"bytes,2,opt,name=whole_body_result,json=wholeBodyResult,proto3,oneof"`
+}
+
+type HttpRequestHookResult_OutputStart struct {
+	OutputStart *HttpOutputStart `protobuf:"bytes,3,opt,name=output_start,json=outputStart,proto3,oneof"`
+}
+
+type HttpRequestHookResult_OutputChunk struct {
+	OutputChunk *HttpOutputChunk `protobuf:"bytes,4,opt,name=output_chunk,json=outputChunk,proto3,oneof"`
+}
+
+type HttpRequestHookResult_Finish struct {
+	Finish *HttpFinish `protobuf:"bytes,5,opt,name=finish,proto3,oneof"`
+}
+
+type HttpRequestHookResult_Deny struct {
+	Deny *HttpDenial `protobuf:"bytes,6,opt,name=deny,proto3,oneof"`
+}
+
+func (*HttpRequestHookResult_PreflightResult) isHttpRequestHookResult_Result() {}
+
+func (*HttpRequestHookResult_WholeBodyResult) isHttpRequestHookResult_Result() {}
+
+func (*HttpRequestHookResult_OutputStart) isHttpRequestHookResult_Result() {}
+
+func (*HttpRequestHookResult_OutputChunk) isHttpRequestHookResult_Result() {}
+
+func (*HttpRequestHookResult_Finish) isHttpRequestHookResult_Result() {}
+
+func (*HttpRequestHookResult_Deny) isHttpRequestHookResult_Result() {}
+
+// HTTP hooks. One ordered result in a HttpHooks.EvaluateHttpResponseHook
+// stream, under the rules HttpRequestHookResult describes, with
+// block_delivery instead of deny. Blocking delivery does not undo the
+// request already handled by the external service.
+type HttpResponseHookResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*HttpResponseHookResult_PreflightResult
+	//	*HttpResponseHookResult_WholeBodyResult
+	//	*HttpResponseHookResult_OutputStart
+	//	*HttpResponseHookResult_OutputChunk
+	//	*HttpResponseHookResult_Finish
+	//	*HttpResponseHookResult_BlockDelivery
+	Result        isHttpResponseHookResult_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpResponseHookResult) Reset() {
+	*x = HttpResponseHookResult{}
+	mi := &file_supervisor_middleware_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpResponseHookResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpResponseHookResult) ProtoMessage() {}
+
+func (x *HttpResponseHookResult) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpResponseHookResult.ProtoReflect.Descriptor instead.
+func (*HttpResponseHookResult) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *HttpResponseHookResult) GetResult() isHttpResponseHookResult_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *HttpResponseHookResult) GetPreflightResult() *HttpPreflightResult {
+	if x != nil {
+		if x, ok := x.Result.(*HttpResponseHookResult_PreflightResult); ok {
+			return x.PreflightResult
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookResult) GetWholeBodyResult() *HttpWholeBodyResult {
+	if x != nil {
+		if x, ok := x.Result.(*HttpResponseHookResult_WholeBodyResult); ok {
+			return x.WholeBodyResult
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookResult) GetOutputStart() *HttpOutputStart {
+	if x != nil {
+		if x, ok := x.Result.(*HttpResponseHookResult_OutputStart); ok {
+			return x.OutputStart
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookResult) GetOutputChunk() *HttpOutputChunk {
+	if x != nil {
+		if x, ok := x.Result.(*HttpResponseHookResult_OutputChunk); ok {
+			return x.OutputChunk
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookResult) GetFinish() *HttpFinish {
+	if x != nil {
+		if x, ok := x.Result.(*HttpResponseHookResult_Finish); ok {
+			return x.Finish
+		}
+	}
+	return nil
+}
+
+func (x *HttpResponseHookResult) GetBlockDelivery() *HttpDenial {
+	if x != nil {
+		if x, ok := x.Result.(*HttpResponseHookResult_BlockDelivery); ok {
+			return x.BlockDelivery
+		}
+	}
+	return nil
+}
+
+type isHttpResponseHookResult_Result interface {
+	isHttpResponseHookResult_Result()
+}
+
+type HttpResponseHookResult_PreflightResult struct {
+	PreflightResult *HttpPreflightResult `protobuf:"bytes,1,opt,name=preflight_result,json=preflightResult,proto3,oneof"`
+}
+
+type HttpResponseHookResult_WholeBodyResult struct {
+	WholeBodyResult *HttpWholeBodyResult `protobuf:"bytes,2,opt,name=whole_body_result,json=wholeBodyResult,proto3,oneof"`
+}
+
+type HttpResponseHookResult_OutputStart struct {
+	OutputStart *HttpOutputStart `protobuf:"bytes,3,opt,name=output_start,json=outputStart,proto3,oneof"`
+}
+
+type HttpResponseHookResult_OutputChunk struct {
+	OutputChunk *HttpOutputChunk `protobuf:"bytes,4,opt,name=output_chunk,json=outputChunk,proto3,oneof"`
+}
+
+type HttpResponseHookResult_Finish struct {
+	Finish *HttpFinish `protobuf:"bytes,5,opt,name=finish,proto3,oneof"`
+}
+
+type HttpResponseHookResult_BlockDelivery struct {
+	BlockDelivery *HttpDenial `protobuf:"bytes,6,opt,name=block_delivery,json=blockDelivery,proto3,oneof"`
+}
+
+func (*HttpResponseHookResult_PreflightResult) isHttpResponseHookResult_Result() {}
+
+func (*HttpResponseHookResult_WholeBodyResult) isHttpResponseHookResult_Result() {}
+
+func (*HttpResponseHookResult_OutputStart) isHttpResponseHookResult_Result() {}
+
+func (*HttpResponseHookResult_OutputChunk) isHttpResponseHookResult_Result() {}
+
+func (*HttpResponseHookResult_Finish) isHttpResponseHookResult_Result() {}
+
+func (*HttpResponseHookResult_BlockDelivery) isHttpResponseHookResult_Result() {}
+
+// A body mode a preflight does not offer, and why.
+type HttpBodyModeUnavailable struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Mode          HttpBodyMode              `protobuf:"varint,1,opt,name=mode,proto3,enum=openshell.middleware.v1.HttpBodyMode" json:"mode,omitempty"`
+	Reason        HttpBodyUnavailableReason `protobuf:"varint,2,opt,name=reason,proto3,enum=openshell.middleware.v1.HttpBodyUnavailableReason" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpBodyModeUnavailable) Reset() {
+	*x = HttpBodyModeUnavailable{}
+	mi := &file_supervisor_middleware_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpBodyModeUnavailable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpBodyModeUnavailable) ProtoMessage() {}
+
+func (x *HttpBodyModeUnavailable) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpBodyModeUnavailable.ProtoReflect.Descriptor instead.
+func (*HttpBodyModeUnavailable) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *HttpBodyModeUnavailable) GetMode() HttpBodyMode {
+	if x != nil {
+		return x.Mode
+	}
+	return HttpBodyMode_HTTP_BODY_MODE_UNSPECIFIED
+}
+
+func (x *HttpBodyModeUnavailable) GetReason() HttpBodyUnavailableReason {
+	if x != nil {
+		return x.Reason
+	}
+	return HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_UNSPECIFIED
+}
+
+// HTTP hook preflight for one request stage: what is evaluated, the
+// body modes offered, and limits.
+type HttpRequestHookPreflight struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A request after network-policy admission and before credentials.
+	Request *HttpRequestPreflightHead `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	// Phase of the HTTP_REQUEST binding this stream serves: PRE_CREDENTIALS.
+	Phase SupervisorMiddlewarePhase `protobuf:"varint,2,opt,name=phase,proto3,enum=openshell.middleware.v1.SupervisorMiddlewarePhase" json:"phase,omitempty"`
+	// Sandbox, request, and originating process identity. Limited to 4 KiB
+	// encoded.
+	Context *RequestContext `protobuf:"bytes,3,opt,name=context,proto3" json:"context,omitempty"`
+	// Built-in middleware name or operator-owned registration name.
+	MiddlewareName string `protobuf:"bytes,4,opt,name=middleware_name,json=middlewareName,proto3" json:"middleware_name,omitempty"`
+	// Validated service configuration. Limited to 64 KiB encoded.
+	Config *structpb.Struct `protobuf:"bytes,5,opt,name=config,proto3" json:"config,omitempty"`
+	// Body modes this request is eligible for. Empty permits only
+	// continue_without_body or deny. When no permitted mode suits the stage,
+	// it continues or denies, with a reason_code saying why.
+	PermittedBodyModes []HttpBodyMode `protobuf:"varint,6,rep,packed,name=permitted_body_modes,json=permittedBodyModes,proto3,enum=openshell.middleware.v1.HttpBodyMode" json:"permitted_body_modes,omitempty"`
+	// One entry for each body mode that permitted_body_modes omits, with the
+	// rule that removed it. Empty when the binding's max_payload_bytes is 0,
+	// which offers no body mode.
+	UnavailableBodyModes []*HttpBodyModeUnavailable `protobuf:"bytes,7,rep,name=unavailable_body_modes,json=unavailableBodyModes,proto3" json:"unavailable_body_modes,omitempty"`
+	Limits               *HttpBodyLimits            `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Declared length of this stage's input, when known from the original
+	// framing or the preceding stage's output. Unset when that length is unknown.
+	DeclaredBodyBytes *uint64 `protobuf:"varint,9,opt,name=declared_body_bytes,json=declaredBodyBytes,proto3,oneof" json:"declared_body_bytes,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *HttpRequestHookPreflight) Reset() {
+	*x = HttpRequestHookPreflight{}
+	mi := &file_supervisor_middleware_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpRequestHookPreflight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpRequestHookPreflight) ProtoMessage() {}
+
+func (x *HttpRequestHookPreflight) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpRequestHookPreflight.ProtoReflect.Descriptor instead.
+func (*HttpRequestHookPreflight) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *HttpRequestHookPreflight) GetRequest() *HttpRequestPreflightHead {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+func (x *HttpRequestHookPreflight) GetPhase() SupervisorMiddlewarePhase {
+	if x != nil {
+		return x.Phase
+	}
+	return SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_UNSPECIFIED
+}
+
+func (x *HttpRequestHookPreflight) GetContext() *RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *HttpRequestHookPreflight) GetMiddlewareName() string {
+	if x != nil {
+		return x.MiddlewareName
+	}
+	return ""
+}
+
+func (x *HttpRequestHookPreflight) GetConfig() *structpb.Struct {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *HttpRequestHookPreflight) GetPermittedBodyModes() []HttpBodyMode {
+	if x != nil {
+		return x.PermittedBodyModes
+	}
+	return nil
+}
+
+func (x *HttpRequestHookPreflight) GetUnavailableBodyModes() []*HttpBodyModeUnavailable {
+	if x != nil {
+		return x.UnavailableBodyModes
+	}
+	return nil
+}
+
+func (x *HttpRequestHookPreflight) GetLimits() *HttpBodyLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *HttpRequestHookPreflight) GetDeclaredBodyBytes() uint64 {
+	if x != nil && x.DeclaredBodyBytes != nil {
+		return *x.DeclaredBodyBytes
+	}
+	return 0
+}
+
+// HTTP hook preflight for one response stage: what is evaluated, the
+// body modes offered, and limits.
+type HttpResponseHookPreflight struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A final upstream response before it reaches the sandbox.
+	Response *HttpResponsePreflightHead `protobuf:"bytes,1,opt,name=response,proto3" json:"response,omitempty"`
+	// Phase of the HTTP_RESPONSE binding this stream serves: PRE_RETURN.
+	Phase SupervisorMiddlewarePhase `protobuf:"varint,2,opt,name=phase,proto3,enum=openshell.middleware.v1.SupervisorMiddlewarePhase" json:"phase,omitempty"`
+	// Sandbox, request, and originating process identity. request_id matches
+	// the request preflights of the request this response answers. Limited to
+	// 4 KiB encoded.
+	Context *RequestContext `protobuf:"bytes,3,opt,name=context,proto3" json:"context,omitempty"`
+	// Built-in middleware name or operator-owned registration name.
+	MiddlewareName string `protobuf:"bytes,4,opt,name=middleware_name,json=middlewareName,proto3" json:"middleware_name,omitempty"`
+	// Validated service configuration. Limited to 64 KiB encoded.
+	Config *structpb.Struct `protobuf:"bytes,5,opt,name=config,proto3" json:"config,omitempty"`
+	// Body modes this response is eligible for. Empty permits only
+	// continue_without_body or block_delivery. When no permitted mode suits the
+	// stage, it continues or blocks delivery, with a reason_code saying why.
+	PermittedBodyModes []HttpBodyMode `protobuf:"varint,6,rep,packed,name=permitted_body_modes,json=permittedBodyModes,proto3,enum=openshell.middleware.v1.HttpBodyMode" json:"permitted_body_modes,omitempty"`
+	// One entry for each body mode that permitted_body_modes omits, with the
+	// rule that removed it. A stage can tell a bodyless response, which it may
+	// let continue, from a body it cannot inspect. Empty when the binding's
+	// max_payload_bytes is 0, which offers no body mode.
+	UnavailableBodyModes []*HttpBodyModeUnavailable `protobuf:"bytes,7,rep,name=unavailable_body_modes,json=unavailableBodyModes,proto3" json:"unavailable_body_modes,omitempty"`
+	Limits               *HttpBodyLimits            `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Declared length of this stage's input, when known from the original
+	// framing or the preceding stage's output. Unset when that length is unknown.
+	DeclaredBodyBytes *uint64 `protobuf:"varint,9,opt,name=declared_body_bytes,json=declaredBodyBytes,proto3,oneof" json:"declared_body_bytes,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *HttpResponseHookPreflight) Reset() {
+	*x = HttpResponseHookPreflight{}
+	mi := &file_supervisor_middleware_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpResponseHookPreflight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpResponseHookPreflight) ProtoMessage() {}
+
+func (x *HttpResponseHookPreflight) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpResponseHookPreflight.ProtoReflect.Descriptor instead.
+func (*HttpResponseHookPreflight) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *HttpResponseHookPreflight) GetResponse() *HttpResponsePreflightHead {
+	if x != nil {
+		return x.Response
+	}
+	return nil
+}
+
+func (x *HttpResponseHookPreflight) GetPhase() SupervisorMiddlewarePhase {
+	if x != nil {
+		return x.Phase
+	}
+	return SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_UNSPECIFIED
+}
+
+func (x *HttpResponseHookPreflight) GetContext() *RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *HttpResponseHookPreflight) GetMiddlewareName() string {
+	if x != nil {
+		return x.MiddlewareName
+	}
+	return ""
+}
+
+func (x *HttpResponseHookPreflight) GetConfig() *structpb.Struct {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *HttpResponseHookPreflight) GetPermittedBodyModes() []HttpBodyMode {
+	if x != nil {
+		return x.PermittedBodyModes
+	}
+	return nil
+}
+
+func (x *HttpResponseHookPreflight) GetUnavailableBodyModes() []*HttpBodyModeUnavailable {
+	if x != nil {
+		return x.UnavailableBodyModes
+	}
+	return nil
+}
+
+func (x *HttpResponseHookPreflight) GetLimits() *HttpBodyLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *HttpResponseHookPreflight) GetDeclaredBodyBytes() uint64 {
+	if x != nil && x.DeclaredBodyBytes != nil {
+		return *x.DeclaredBodyBytes
+	}
+	return 0
+}
+
+// Request head after network-policy admission and before credentials.
+type HttpRequestPreflightHead struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Admitted destination and request target. Limited to 32 KiB encoded.
+	Target *HttpRequestTarget `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	// Request headers after all earlier stages' mutations, in wire order.
+	// Repeated names stay separate. Credential, routing, framing, and hop-by-hop
+	// headers are omitted, as is every header with a name that carries an
+	// OpenShell credential placeholder in any of its values. Limited to 128
+	// lines and 64 KiB encoded.
+	Headers       []*HttpHeader `protobuf:"bytes,2,rep,name=headers,proto3" json:"headers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpRequestPreflightHead) Reset() {
+	*x = HttpRequestPreflightHead{}
+	mi := &file_supervisor_middleware_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpRequestPreflightHead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpRequestPreflightHead) ProtoMessage() {}
+
+func (x *HttpRequestPreflightHead) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpRequestPreflightHead.ProtoReflect.Descriptor instead.
+func (*HttpRequestPreflightHead) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *HttpRequestPreflightHead) GetTarget() *HttpRequestTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *HttpRequestPreflightHead) GetHeaders() []*HttpHeader {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+// Final upstream response head before delivery to the sandbox.
+type HttpResponsePreflightHead struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Admitted request target with a redacted query. Limited to 32 KiB encoded.
+	Target *HttpRequestTarget `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	// Final non-informational upstream status. Upgrades are not evaluated.
+	StatusCode uint32 `protobuf:"varint,2,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	// Response headers after all earlier stages' mutations, in wire order.
+	// Credential, routing, and hop-by-hop headers are omitted. Limited to 128
+	// lines and 64 KiB encoded.
+	Headers []*HttpHeader `protobuf:"bytes,3,rep,name=headers,proto3" json:"headers,omitempty"`
+	// Headers of the request this response answers, as the request middleware
+	// chain forwarded them: after every request stage's mutations and before
+	// OpenShell adds credentials or makes its own forwarding changes, such as
+	// sending Accept-Encoding: identity. In wire order, with the omissions and
+	// limits of HttpRequestPreflightHead.headers.
+	RequestHeaders []*HttpHeader `protobuf:"bytes,4,rep,name=request_headers,json=requestHeaders,proto3" json:"request_headers,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HttpResponsePreflightHead) Reset() {
+	*x = HttpResponsePreflightHead{}
+	mi := &file_supervisor_middleware_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpResponsePreflightHead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpResponsePreflightHead) ProtoMessage() {}
+
+func (x *HttpResponsePreflightHead) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpResponsePreflightHead.ProtoReflect.Descriptor instead.
+func (*HttpResponsePreflightHead) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *HttpResponsePreflightHead) GetTarget() *HttpRequestTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *HttpResponsePreflightHead) GetStatusCode() uint32 {
+	if x != nil {
+		return x.StatusCode
+	}
+	return 0
+}
+
+func (x *HttpResponsePreflightHead) GetHeaders() []*HttpHeader {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+func (x *HttpResponsePreflightHead) GetRequestHeaders() []*HttpHeader {
+	if x != nil {
+		return x.RequestHeaders
+	}
+	return nil
+}
+
+// Limits for one stage exchange. max_whole_body_bytes is 0 unless WHOLE_BODY
+// is permitted, and max_chunk_bytes is 0 when no body mode is permitted.
+// DUPLEX has no total deadline, and no total byte cap unless
+// max_output_body_bytes is set. WHOLE_BODY has 2 minutes to receive, process,
+// and deliver one body, and each body exchange is also bounded by the binding
+// timeout.
+type HttpBodyLimits struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Largest input_chunk and output_chunk payload.
+	MaxChunkBytes uint64 `protobuf:"varint,1,opt,name=max_chunk_bytes,json=maxChunkBytes,proto3" json:"max_chunk_bytes,omitempty"`
+	// Largest WHOLE_BODY input and replacement.
+	MaxWholeBodyBytes uint64 `protobuf:"varint,2,opt,name=max_whole_body_bytes,json=maxWholeBodyBytes,proto3" json:"max_whole_body_bytes,omitempty"`
+	// DUPLEX middleware-stall timeout. A DUPLEX stage fails when it does not
+	// accept the next input within this duration, or returns nothing within
+	// this duration after input_end. Time the sandbox or upstream takes to
+	// produce input does not count. OpenShell uses 30 seconds.
+	IdleTimeout *durationpb.Duration `protobuf:"bytes,3,opt,name=idle_timeout,json=idleTimeout,proto3" json:"idle_timeout,omitempty"`
+	// Largest request body OpenShell forwards after every stage, set when
+	// DUPLEX is permitted and OpenShell holds the complete output before it
+	// contacts the upstream, such as to sign it. Output beyond it fails the
+	// message with body_over_limit. Unset when the output streams without a
+	// total cap.
+	MaxOutputBodyBytes *uint64 `protobuf:"varint,4,opt,name=max_output_body_bytes,json=maxOutputBodyBytes,proto3,oneof" json:"max_output_body_bytes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *HttpBodyLimits) Reset() {
+	*x = HttpBodyLimits{}
+	mi := &file_supervisor_middleware_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpBodyLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpBodyLimits) ProtoMessage() {}
+
+func (x *HttpBodyLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpBodyLimits.ProtoReflect.Descriptor instead.
+func (*HttpBodyLimits) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *HttpBodyLimits) GetMaxChunkBytes() uint64 {
+	if x != nil {
+		return x.MaxChunkBytes
+	}
+	return 0
+}
+
+func (x *HttpBodyLimits) GetMaxWholeBodyBytes() uint64 {
+	if x != nil {
+		return x.MaxWholeBodyBytes
+	}
+	return 0
+}
+
+func (x *HttpBodyLimits) GetIdleTimeout() *durationpb.Duration {
+	if x != nil {
+		return x.IdleTimeout
+	}
+	return nil
+}
+
+func (x *HttpBodyLimits) GetMaxOutputBodyBytes() uint64 {
+	if x != nil && x.MaxOutputBodyBytes != nil {
+		return *x.MaxOutputBodyBytes
+	}
+	return 0
+}
+
+// Preflight decision. To deny, return deny (requests) or block_delivery
+// (responses) instead, including when the stage cannot inspect the message.
+type HttpPreflightResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Decision:
+	//
+	//	*HttpPreflightResult_ContinueWithoutBody
+	//	*HttpPreflightResult_Inspect
+	Decision isHttpPreflightResult_Decision `protobuf_oneof:"decision"`
+	// Ordered head mutations, applied to this stage's input before begin.
+	// The next stage sees these and this stage's body-time mutations together.
+	// Only visible end-to-end headers may change. Credential, routing, framing,
+	// and hop-by-hop headers are protected, as are Content-Encoding, response
+	// Content-Range, and request headers omitted because they carry a credential
+	// placeholder. OpenShell does not update integrity headers such
+	// as ETag, Content-MD5, or Content-Digest when a body changes: a stage that
+	// changes the body removes them or writes new values, typically in
+	// HttpWholeBodyResult.header_mutations or HttpOutputStart.header_mutations. Limited to 64
+	// operations, 32 KiB of name/value data, and 64 KiB encoded.
+	HeaderMutations []*HeaderMutation      `protobuf:"bytes,3,rep,name=header_mutations,json=headerMutations,proto3" json:"header_mutations,omitempty"`
+	Diagnostics     *MiddlewareDiagnostics `protobuf:"bytes,4,opt,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HttpPreflightResult) Reset() {
+	*x = HttpPreflightResult{}
+	mi := &file_supervisor_middleware_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpPreflightResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpPreflightResult) ProtoMessage() {}
+
+func (x *HttpPreflightResult) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpPreflightResult.ProtoReflect.Descriptor instead.
+func (*HttpPreflightResult) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *HttpPreflightResult) GetDecision() isHttpPreflightResult_Decision {
+	if x != nil {
+		return x.Decision
+	}
+	return nil
+}
+
+func (x *HttpPreflightResult) GetContinueWithoutBody() *HttpContinue {
+	if x != nil {
+		if x, ok := x.Decision.(*HttpPreflightResult_ContinueWithoutBody); ok {
+			return x.ContinueWithoutBody
+		}
+	}
+	return nil
+}
+
+func (x *HttpPreflightResult) GetInspect() *HttpInspect {
+	if x != nil {
+		if x, ok := x.Decision.(*HttpPreflightResult_Inspect); ok {
+			return x.Inspect
+		}
+	}
+	return nil
+}
+
+func (x *HttpPreflightResult) GetHeaderMutations() []*HeaderMutation {
+	if x != nil {
+		return x.HeaderMutations
+	}
+	return nil
+}
+
+func (x *HttpPreflightResult) GetDiagnostics() *MiddlewareDiagnostics {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
+type isHttpPreflightResult_Decision interface {
+	isHttpPreflightResult_Decision()
+}
+
+type HttpPreflightResult_ContinueWithoutBody struct {
+	// Let the message continue without this stage seeing its body.
+	ContinueWithoutBody *HttpContinue `protobuf:"bytes,1,opt,name=continue_without_body,json=continueWithoutBody,proto3,oneof"`
+}
+
+type HttpPreflightResult_Inspect struct {
+	// Inspect the body in one permitted mode.
+	Inspect *HttpInspect `protobuf:"bytes,2,opt,name=inspect,proto3,oneof"`
+}
+
+func (*HttpPreflightResult_ContinueWithoutBody) isHttpPreflightResult_Decision() {}
+
+func (*HttpPreflightResult_Inspect) isHttpPreflightResult_Decision() {}
+
+// The body bypasses this stage but remains eligible for later stages.
+type HttpContinue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpContinue) Reset() {
+	*x = HttpContinue{}
+	mi := &file_supervisor_middleware_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpContinue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpContinue) ProtoMessage() {}
+
+func (x *HttpContinue) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpContinue.ProtoReflect.Descriptor instead.
+func (*HttpContinue) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{16}
+}
+
+// Selects one permitted body mode.
+type HttpInspect struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Mode:
+	//
+	//	*HttpInspect_WholeBody
+	//	*HttpInspect_Duplex
+	Mode          isHttpInspect_Mode `protobuf_oneof:"mode"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpInspect) Reset() {
+	*x = HttpInspect{}
+	mi := &file_supervisor_middleware_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpInspect) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpInspect) ProtoMessage() {}
+
+func (x *HttpInspect) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpInspect.ProtoReflect.Descriptor instead.
+func (*HttpInspect) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *HttpInspect) GetMode() isHttpInspect_Mode {
+	if x != nil {
+		return x.Mode
+	}
+	return nil
+}
+
+func (x *HttpInspect) GetWholeBody() *HttpWholeBodyMode {
+	if x != nil {
+		if x, ok := x.Mode.(*HttpInspect_WholeBody); ok {
+			return x.WholeBody
+		}
+	}
+	return nil
+}
+
+func (x *HttpInspect) GetDuplex() *HttpDuplexMode {
+	if x != nil {
+		if x, ok := x.Mode.(*HttpInspect_Duplex); ok {
+			return x.Duplex
+		}
+	}
+	return nil
+}
+
+type isHttpInspect_Mode interface {
+	isHttpInspect_Mode()
+}
+
+type HttpInspect_WholeBody struct {
+	WholeBody *HttpWholeBodyMode `protobuf:"bytes,1,opt,name=whole_body,json=wholeBody,proto3,oneof"`
+}
+
+type HttpInspect_Duplex struct {
+	Duplex *HttpDuplexMode `protobuf:"bytes,2,opt,name=duplex,proto3,oneof"`
+}
+
+func (*HttpInspect_WholeBody) isHttpInspect_Mode() {}
+
+func (*HttpInspect_Duplex) isHttpInspect_Mode() {}
+
+type HttpWholeBodyMode struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Positive and no larger than the offered max_whole_body_bytes. The cap
+	// applies separately to the input and the replacement.
+	MaxBodyBytes  uint64 `protobuf:"varint,1,opt,name=max_body_bytes,json=maxBodyBytes,proto3" json:"max_body_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpWholeBodyMode) Reset() {
+	*x = HttpWholeBodyMode{}
+	mi := &file_supervisor_middleware_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpWholeBodyMode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpWholeBodyMode) ProtoMessage() {}
+
+func (x *HttpWholeBodyMode) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpWholeBodyMode.ProtoReflect.Descriptor instead.
+func (*HttpWholeBodyMode) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *HttpWholeBodyMode) GetMaxBodyBytes() uint64 {
+	if x != nil {
+		return x.MaxBodyBytes
+	}
+	return 0
+}
+
+// DUPLEX makes the stage responsible for all output from accepted preflight.
+type HttpDuplexMode struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpDuplexMode) Reset() {
+	*x = HttpDuplexMode{}
+	mi := &file_supervisor_middleware_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpDuplexMode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpDuplexMode) ProtoMessage() {}
+
+func (x *HttpDuplexMode) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpDuplexMode.ProtoReflect.Descriptor instead.
+func (*HttpDuplexMode) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{19}
+}
+
+// Starts the selected body lifecycle.
+type HttpBegin struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The preflight head plus this stage's preflight mutations. Earlier
+	// stages have already finalized these headers; later stages cannot change
+	// this stage's input. Mutations in whole_body_result or output_start apply
+	// on top of this head before the next stage receives its preflight.
+	Headers       []*HttpHeader `protobuf:"bytes,1,rep,name=headers,proto3" json:"headers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpBegin) Reset() {
+	*x = HttpBegin{}
+	mi := &file_supervisor_middleware_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpBegin) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpBegin) ProtoMessage() {}
+
+func (x *HttpBegin) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpBegin.ProtoReflect.Descriptor instead.
+func (*HttpBegin) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *HttpBegin) GetHeaders() []*HttpHeader {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+// WHOLE_BODY input: exactly one complete body, possibly empty.
+type HttpWholeBody struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Data  []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	// Trailers of a chunked message, in wire order.
+	Trailers      []*HttpHeader `protobuf:"bytes,2,rep,name=trailers,proto3" json:"trailers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpWholeBody) Reset() {
+	*x = HttpWholeBody{}
+	mi := &file_supervisor_middleware_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpWholeBody) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpWholeBody) ProtoMessage() {}
+
+func (x *HttpWholeBody) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpWholeBody.ProtoReflect.Descriptor instead.
+func (*HttpWholeBody) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *HttpWholeBody) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *HttpWholeBody) GetTrailers() []*HttpHeader {
+	if x != nil {
+		return x.Trailers
+	}
+	return nil
+}
+
+// WHOLE_BODY terminal success.
+type HttpWholeBodyResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Body:
+	//
+	//	*HttpWholeBodyResult_Unchanged
+	//	*HttpWholeBodyResult_Replacement
+	Body isHttpWholeBodyResult_Body `protobuf_oneof:"body"`
+	// Head mutations applied after this stage's preflight mutations, before
+	// the next stage receives its preflight.
+	HeaderMutations []*HeaderMutation `protobuf:"bytes,3,rep,name=header_mutations,json=headerMutations,proto3" json:"header_mutations,omitempty"`
+	// Ordered trailer mutations. A write must name a trailer the input already
+	// carries; removing an absent name does nothing.
+	TrailerMutations []*HeaderMutation      `protobuf:"bytes,4,rep,name=trailer_mutations,json=trailerMutations,proto3" json:"trailer_mutations,omitempty"`
+	Diagnostics      *MiddlewareDiagnostics `protobuf:"bytes,5,opt,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *HttpWholeBodyResult) Reset() {
+	*x = HttpWholeBodyResult{}
+	mi := &file_supervisor_middleware_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpWholeBodyResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpWholeBodyResult) ProtoMessage() {}
+
+func (x *HttpWholeBodyResult) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpWholeBodyResult.ProtoReflect.Descriptor instead.
+func (*HttpWholeBodyResult) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *HttpWholeBodyResult) GetBody() isHttpWholeBodyResult_Body {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *HttpWholeBodyResult) GetUnchanged() *HttpUnchanged {
+	if x != nil {
+		if x, ok := x.Body.(*HttpWholeBodyResult_Unchanged); ok {
+			return x.Unchanged
+		}
+	}
+	return nil
+}
+
+func (x *HttpWholeBodyResult) GetReplacement() []byte {
+	if x != nil {
+		if x, ok := x.Body.(*HttpWholeBodyResult_Replacement); ok {
+			return x.Replacement
+		}
+	}
+	return nil
+}
+
+func (x *HttpWholeBodyResult) GetHeaderMutations() []*HeaderMutation {
+	if x != nil {
+		return x.HeaderMutations
+	}
+	return nil
+}
+
+func (x *HttpWholeBodyResult) GetTrailerMutations() []*HeaderMutation {
+	if x != nil {
+		return x.TrailerMutations
+	}
+	return nil
+}
+
+func (x *HttpWholeBodyResult) GetDiagnostics() *MiddlewareDiagnostics {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
+type isHttpWholeBodyResult_Body interface {
+	isHttpWholeBodyResult_Body()
+}
+
+type HttpWholeBodyResult_Unchanged struct {
+	// Keep the body.
+	Unchanged *HttpUnchanged `protobuf:"bytes,1,opt,name=unchanged,proto3,oneof"`
+}
+
+type HttpWholeBodyResult_Replacement struct {
+	// Replace the body. Present empty bytes delete it.
+	Replacement []byte `protobuf:"bytes,2,opt,name=replacement,proto3,oneof"`
+}
+
+func (*HttpWholeBodyResult_Unchanged) isHttpWholeBodyResult_Body() {}
+
+func (*HttpWholeBodyResult_Replacement) isHttpWholeBodyResult_Body() {}
+
+type HttpUnchanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpUnchanged) Reset() {
+	*x = HttpUnchanged{}
+	mi := &file_supervisor_middleware_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpUnchanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpUnchanged) ProtoMessage() {}
+
+func (x *HttpUnchanged) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpUnchanged.ProtoReflect.Descriptor instead.
+func (*HttpUnchanged) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{23}
+}
+
+type HttpInputChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Nonempty bytes without transfer framing. Boundaries carry no meaning.
+	Data          []byte `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpInputChunk) Reset() {
+	*x = HttpInputChunk{}
+	mi := &file_supervisor_middleware_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpInputChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpInputChunk) ProtoMessage() {}
+
+func (x *HttpInputChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpInputChunk.ProtoReflect.Descriptor instead.
+func (*HttpInputChunk) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *HttpInputChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type HttpInputEnd struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Sent exactly once after the input, including for an empty body. Trailers
+	// of a chunked message, in wire order.
+	Trailers      []*HttpHeader `protobuf:"bytes,1,rep,name=trailers,proto3" json:"trailers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpInputEnd) Reset() {
+	*x = HttpInputEnd{}
+	mi := &file_supervisor_middleware_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpInputEnd) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpInputEnd) ProtoMessage() {}
+
+func (x *HttpInputEnd) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpInputEnd.ProtoReflect.Descriptor instead.
+func (*HttpInputEnd) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *HttpInputEnd) GetTrailers() []*HttpHeader {
+	if x != nil {
+		return x.Trailers
+	}
+	return nil
+}
+
+// Starts DUPLEX output. OpenShell commits the outgoing head when the last
+// stage in the chain starts output, unless that output declares an empty body.
+type HttpOutputStart struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Head mutations applied after this stage's preflight mutations, before
+	// the next stage receives its preflight.
+	HeaderMutations []*HeaderMutation `protobuf:"bytes,1,rep,name=header_mutations,json=headerMutations,proto3" json:"header_mutations,omitempty"`
+	// When present, the output is exactly this many bytes, and OpenShell frames
+	// the outgoing message with Content-Length. Otherwise a streamed message is
+	// chunked. Content-Length framing cannot carry trailers, so OpenShell drops
+	// the trailers of a message it frames this way. Until every stage finishes,
+	// OpenShell holds back what would complete the message: the terminating
+	// chunk, the final byte of a declared length, or the whole head of a
+	// declared empty body.
+	OutputBodyBytes *uint64 `protobuf:"varint,2,opt,name=output_body_bytes,json=outputBodyBytes,proto3,oneof" json:"output_body_bytes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HttpOutputStart) Reset() {
+	*x = HttpOutputStart{}
+	mi := &file_supervisor_middleware_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpOutputStart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpOutputStart) ProtoMessage() {}
+
+func (x *HttpOutputStart) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpOutputStart.ProtoReflect.Descriptor instead.
+func (*HttpOutputStart) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *HttpOutputStart) GetHeaderMutations() []*HeaderMutation {
+	if x != nil {
+		return x.HeaderMutations
+	}
+	return nil
+}
+
+func (x *HttpOutputStart) GetOutputBodyBytes() uint64 {
+	if x != nil && x.OutputBodyBytes != nil {
+		return *x.OutputBodyBytes
+	}
+	return 0
+}
+
+type HttpOutputChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Nonempty output bytes. Input and output chunk counts are independent.
+	Data          []byte `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpOutputChunk) Reset() {
+	*x = HttpOutputChunk{}
+	mi := &file_supervisor_middleware_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpOutputChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpOutputChunk) ProtoMessage() {}
+
+func (x *HttpOutputChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpOutputChunk.ProtoReflect.Descriptor instead.
+func (*HttpOutputChunk) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *HttpOutputChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// DUPLEX terminal success. Valid only after output_start and after input_end
+// was consumed.
+type HttpFinish struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Ordered trailer mutations, under the rules of
+	// HttpWholeBodyResult.trailer_mutations.
+	TrailerMutations []*HeaderMutation      `protobuf:"bytes,1,rep,name=trailer_mutations,json=trailerMutations,proto3" json:"trailer_mutations,omitempty"`
+	Diagnostics      *MiddlewareDiagnostics `protobuf:"bytes,2,opt,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *HttpFinish) Reset() {
+	*x = HttpFinish{}
+	mi := &file_supervisor_middleware_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpFinish) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpFinish) ProtoMessage() {}
+
+func (x *HttpFinish) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpFinish.ProtoReflect.Descriptor instead.
+func (*HttpFinish) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *HttpFinish) GetTrailerMutations() []*HeaderMutation {
+	if x != nil {
+		return x.TrailerMutations
+	}
+	return nil
+}
+
+func (x *HttpFinish) GetDiagnostics() *MiddlewareDiagnostics {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
+// Terminal denial at preflight or during body processing. Until a response
+// head reaches the sandbox, OpenShell answers the sandbox with the canonical
+// 403 middleware denial with the validated reason_code. A message already
+// partly delivered stays incomplete: OpenShell withholds its terminating chunk
+// or final byte, trailers, and any error body, and closes that connection.
+// A DUPLEX request denied after its output has started upstream aborts the
+// upstream request, relays no upstream response, and still answers the
+// sandbox with the canonical 403 middleware denial.
+// A stage that cannot inspect an HTTP message, such as a body in a format it
+// does not understand, denies it with a reason_code that says so.
+type HttpDenial struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Diagnostics   *MiddlewareDiagnostics `protobuf:"bytes,1,opt,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HttpDenial) Reset() {
+	*x = HttpDenial{}
+	mi := &file_supervisor_middleware_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HttpDenial) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HttpDenial) ProtoMessage() {}
+
+func (x *HttpDenial) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HttpDenial.ProtoReflect.Descriptor instead.
+func (*HttpDenial) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *HttpDenial) GetDiagnostics() *MiddlewareDiagnostics {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
+type MiddlewareDiagnostics struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Service text, never copied to denied responses or security logs. Maximum
+	// 4 KiB.
+	Reason string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	// Optional stable audit-safe code that OpenShell may return to the sandbox
+	// with a denial. Codes start with a lowercase ASCII letter and contain only
+	// lowercase ASCII letters, digits, and underscores, at most 64 bytes.
+	ReasonCode string `protobuf:"bytes,2,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
+	// Up to 32 audit-safe findings, each limited to 4 KiB encoded.
+	Findings []*Finding `protobuf:"bytes,3,rep,name=findings,proto3" json:"findings,omitempty"`
+	// Non-secret diagnostic metadata, limited to 64 entries and 32 KiB.
+	Metadata      map[string]string `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MiddlewareDiagnostics) Reset() {
+	*x = MiddlewareDiagnostics{}
+	mi := &file_supervisor_middleware_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MiddlewareDiagnostics) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MiddlewareDiagnostics) ProtoMessage() {}
+
+func (x *MiddlewareDiagnostics) ProtoReflect() protoreflect.Message {
+	mi := &file_supervisor_middleware_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MiddlewareDiagnostics.ProtoReflect.Descriptor instead.
+func (*MiddlewareDiagnostics) Descriptor() ([]byte, []int) {
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *MiddlewareDiagnostics) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *MiddlewareDiagnostics) GetReasonCode() string {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ""
+}
+
+func (x *MiddlewareDiagnostics) GetFindings() []*Finding {
+	if x != nil {
+		return x.Findings
+	}
+	return nil
+}
+
+func (x *MiddlewareDiagnostics) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // HttpRequestEvaluation contains one buffered HTTP request to evaluate.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpRequestEvaluation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Evaluation phase selected for this request.
@@ -807,7 +3047,7 @@ type HttpRequestEvaluation struct {
 
 func (x *HttpRequestEvaluation) Reset() {
 	*x = HttpRequestEvaluation{}
-	mi := &file_supervisor_middleware_proto_msgTypes[5]
+	mi := &file_supervisor_middleware_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -819,7 +3059,7 @@ func (x *HttpRequestEvaluation) String() string {
 func (*HttpRequestEvaluation) ProtoMessage() {}
 
 func (x *HttpRequestEvaluation) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[5]
+	mi := &file_supervisor_middleware_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -832,7 +3072,7 @@ func (x *HttpRequestEvaluation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpRequestEvaluation.ProtoReflect.Descriptor instead.
 func (*HttpRequestEvaluation) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{5}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *HttpRequestEvaluation) GetPhase() SupervisorMiddlewarePhase {
@@ -884,7 +3124,13 @@ func (x *HttpRequestEvaluation) GetMiddlewareName() string {
 	return ""
 }
 
-// HttpHeader is one HTTP header line.
+// HttpHeader is one HTTP header or trailer field.
+//
+// Values are valid UTF-8. OpenShell rejects a request whose head is not valid
+// UTF-8 before any middleware runs. When a response head is not valid UTF-8,
+// an HTTP hook response chain fails closed with failure_code
+// middleware_cannot_inspect, and legacy response hooks follow on_error. HTTP
+// hooks also fail a message whose trailers are not valid UTF-8.
 type HttpHeader struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lowercased header name.
@@ -897,7 +3143,7 @@ type HttpHeader struct {
 
 func (x *HttpHeader) Reset() {
 	*x = HttpHeader{}
-	mi := &file_supervisor_middleware_proto_msgTypes[6]
+	mi := &file_supervisor_middleware_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -909,7 +3155,7 @@ func (x *HttpHeader) String() string {
 func (*HttpHeader) ProtoMessage() {}
 
 func (x *HttpHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[6]
+	mi := &file_supervisor_middleware_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -922,7 +3168,7 @@ func (x *HttpHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpHeader.ProtoReflect.Descriptor instead.
 func (*HttpHeader) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{6}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *HttpHeader) GetName() string {
@@ -939,9 +3185,12 @@ func (x *HttpHeader) GetValue() string {
 	return ""
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // One ordered response event. A stream starts with preflight, may continue with
 // body units ending in end_of_stream, may then include trailers, and may end
 // with one best-effort session_end.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Event:
@@ -957,7 +3206,7 @@ type HttpResponseEvent struct {
 
 func (x *HttpResponseEvent) Reset() {
 	*x = HttpResponseEvent{}
-	mi := &file_supervisor_middleware_proto_msgTypes[7]
+	mi := &file_supervisor_middleware_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -969,7 +3218,7 @@ func (x *HttpResponseEvent) String() string {
 func (*HttpResponseEvent) ProtoMessage() {}
 
 func (x *HttpResponseEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[7]
+	mi := &file_supervisor_middleware_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -982,7 +3231,7 @@ func (x *HttpResponseEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseEvent.ProtoReflect.Descriptor instead.
 func (*HttpResponseEvent) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{7}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *HttpResponseEvent) GetEvent() isHttpResponseEvent_Event {
@@ -1060,8 +3309,11 @@ func (*HttpResponseEvent_Trailers) isHttpResponseEvent_Event() {}
 
 func (*HttpResponseEvent_SessionEnd) isHttpResponseEvent_Event() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Each preflight, body, and trailers event requires one ordered result.
 // session_end has no result.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseEventResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Result:
@@ -1076,7 +3328,7 @@ type HttpResponseEventResult struct {
 
 func (x *HttpResponseEventResult) Reset() {
 	*x = HttpResponseEventResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[8]
+	mi := &file_supervisor_middleware_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1088,7 +3340,7 @@ func (x *HttpResponseEventResult) String() string {
 func (*HttpResponseEventResult) ProtoMessage() {}
 
 func (x *HttpResponseEventResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[8]
+	mi := &file_supervisor_middleware_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1101,7 +3353,7 @@ func (x *HttpResponseEventResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseEventResult.ProtoReflect.Descriptor instead.
 func (*HttpResponseEventResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{8}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *HttpResponseEventResult) GetResult() isHttpResponseEventResult_Result {
@@ -1163,7 +3415,10 @@ func (*HttpResponseEventResult_BodyResult) isHttpResponseEventResult_Result() {}
 
 func (*HttpResponseEventResult_TrailersResult) isHttpResponseEventResult_Result() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // HttpResponsePreflight exposes the current final response head to one stage.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponsePreflight struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Request identity. request_id links request and response evaluations.
@@ -1205,7 +3460,7 @@ type HttpResponsePreflight struct {
 
 func (x *HttpResponsePreflight) Reset() {
 	*x = HttpResponsePreflight{}
-	mi := &file_supervisor_middleware_proto_msgTypes[9]
+	mi := &file_supervisor_middleware_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1217,7 +3472,7 @@ func (x *HttpResponsePreflight) String() string {
 func (*HttpResponsePreflight) ProtoMessage() {}
 
 func (x *HttpResponsePreflight) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[9]
+	mi := &file_supervisor_middleware_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1230,7 +3485,7 @@ func (x *HttpResponsePreflight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponsePreflight.ProtoReflect.Descriptor instead.
 func (*HttpResponsePreflight) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{9}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *HttpResponsePreflight) GetContext() *RequestContext {
@@ -1289,9 +3544,12 @@ func (x *HttpResponsePreflight) GetPermittedBodyModes() []HttpResponseBodyMode {
 	return nil
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Selects skip, inspect, or block. Diagnostic fields apply to every action.
 // Invalid diagnostics make the entire result a middleware failure handled
 // according to on_error.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponsePreflightResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Action:
@@ -1316,7 +3574,7 @@ type HttpResponsePreflightResult struct {
 
 func (x *HttpResponsePreflightResult) Reset() {
 	*x = HttpResponsePreflightResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[10]
+	mi := &file_supervisor_middleware_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1328,7 +3586,7 @@ func (x *HttpResponsePreflightResult) String() string {
 func (*HttpResponsePreflightResult) ProtoMessage() {}
 
 func (x *HttpResponsePreflightResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[10]
+	mi := &file_supervisor_middleware_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1341,7 +3599,7 @@ func (x *HttpResponsePreflightResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponsePreflightResult.ProtoReflect.Descriptor instead.
 func (*HttpResponsePreflightResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{10}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *HttpResponsePreflightResult) GetAction() isHttpResponsePreflightResult_Action {
@@ -1431,7 +3689,10 @@ func (*HttpResponsePreflightResult_Inspect) isHttpResponsePreflightResult_Action
 
 func (*HttpResponsePreflightResult_BlockDelivery) isHttpResponsePreflightResult_Action() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Ends this stage successfully without body inspection.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponsePreflightSkip struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1440,7 +3701,7 @@ type HttpResponsePreflightSkip struct {
 
 func (x *HttpResponsePreflightSkip) Reset() {
 	*x = HttpResponsePreflightSkip{}
-	mi := &file_supervisor_middleware_proto_msgTypes[11]
+	mi := &file_supervisor_middleware_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1452,7 +3713,7 @@ func (x *HttpResponsePreflightSkip) String() string {
 func (*HttpResponsePreflightSkip) ProtoMessage() {}
 
 func (x *HttpResponsePreflightSkip) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[11]
+	mi := &file_supervisor_middleware_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1465,9 +3726,10 @@ func (x *HttpResponsePreflightSkip) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponsePreflightSkip.ProtoReflect.Descriptor instead.
 func (*HttpResponsePreflightSkip) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{11}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{37}
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Blocks delivery as a successful decision regardless of on_error. OpenShell
 // evaluates results in policy order. Once it accepts a valid block, it stops
 // later middleware evaluation and ends every still-writable opened stage with
@@ -1489,6 +3751,8 @@ func (*HttpResponsePreflightSkip) Descriptor() ([]byte, []int) {
 // After response commitment, including during STREAM_BYTES, OpenShell aborts
 // downstream delivery. It does not inject an error body, a terminating chunk,
 // or an error trailer. OpenShell does not reuse the upstream connection.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBlockDelivery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1497,7 +3761,7 @@ type HttpResponseBlockDelivery struct {
 
 func (x *HttpResponseBlockDelivery) Reset() {
 	*x = HttpResponseBlockDelivery{}
-	mi := &file_supervisor_middleware_proto_msgTypes[12]
+	mi := &file_supervisor_middleware_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +3773,7 @@ func (x *HttpResponseBlockDelivery) String() string {
 func (*HttpResponseBlockDelivery) ProtoMessage() {}
 
 func (x *HttpResponseBlockDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[12]
+	mi := &file_supervisor_middleware_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1522,10 +3786,13 @@ func (x *HttpResponseBlockDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseBlockDelivery.ProtoReflect.Descriptor instead.
 func (*HttpResponseBlockDelivery) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{12}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{38}
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Selects body inspection and response-header mutations.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponsePreflightInspect struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required mode from permitted_body_modes. Invalid values fail according to
@@ -1542,7 +3809,7 @@ type HttpResponsePreflightInspect struct {
 
 func (x *HttpResponsePreflightInspect) Reset() {
 	*x = HttpResponsePreflightInspect{}
-	mi := &file_supervisor_middleware_proto_msgTypes[13]
+	mi := &file_supervisor_middleware_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1554,7 +3821,7 @@ func (x *HttpResponsePreflightInspect) String() string {
 func (*HttpResponsePreflightInspect) ProtoMessage() {}
 
 func (x *HttpResponsePreflightInspect) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[13]
+	mi := &file_supervisor_middleware_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1567,7 +3834,7 @@ func (x *HttpResponsePreflightInspect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponsePreflightInspect.ProtoReflect.Descriptor instead.
 func (*HttpResponsePreflightInspect) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{13}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *HttpResponsePreflightInspect) GetBodyMode() HttpResponseBodyMode {
@@ -1584,8 +3851,11 @@ func (x *HttpResponsePreflightInspect) GetHeaderMutations() []*HeaderMutation {
 	return nil
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // One normalized body unit. Boundaries have no transport or application
 // meaning.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBodyUnit struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Contiguous and stage-local, starting at 1.
@@ -1607,7 +3877,7 @@ type HttpResponseBodyUnit struct {
 
 func (x *HttpResponseBodyUnit) Reset() {
 	*x = HttpResponseBodyUnit{}
-	mi := &file_supervisor_middleware_proto_msgTypes[14]
+	mi := &file_supervisor_middleware_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1619,7 +3889,7 @@ func (x *HttpResponseBodyUnit) String() string {
 func (*HttpResponseBodyUnit) ProtoMessage() {}
 
 func (x *HttpResponseBodyUnit) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[14]
+	mi := &file_supervisor_middleware_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1632,7 +3902,7 @@ func (x *HttpResponseBodyUnit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseBodyUnit.ProtoReflect.Descriptor instead.
 func (*HttpResponseBodyUnit) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{14}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *HttpResponseBodyUnit) GetSequence() uint64 {
@@ -1679,12 +3949,15 @@ type HttpResponseBodyUnit_Data struct {
 
 func (*HttpResponseBodyUnit_Data) isHttpResponseBodyUnit_Payload() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Result for one body unit. Units are processed in lockstep; V1 does not
 // support ownership transfer or cross-unit retention. Diagnostic fields apply
 // to every action. Invalid diagnostics make the entire result a middleware
 // failure handled according to on_error. OpenShell retains the current input
 // until it validates the result, so fail-open can continue from the last input
 // OpenShell still owns.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBodyResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Must match the next unit. Zero, gaps, duplicates, and regressions fail.
@@ -1716,7 +3989,7 @@ type HttpResponseBodyResult struct {
 
 func (x *HttpResponseBodyResult) Reset() {
 	*x = HttpResponseBodyResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[15]
+	mi := &file_supervisor_middleware_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1728,7 +4001,7 @@ func (x *HttpResponseBodyResult) String() string {
 func (*HttpResponseBodyResult) ProtoMessage() {}
 
 func (x *HttpResponseBodyResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[15]
+	mi := &file_supervisor_middleware_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1741,7 +4014,7 @@ func (x *HttpResponseBodyResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseBodyResult.ProtoReflect.Descriptor instead.
 func (*HttpResponseBodyResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{15}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *HttpResponseBodyResult) GetSequence() uint64 {
@@ -1854,7 +4127,10 @@ func (*HttpResponseBodyResult_BlockDelivery) isHttpResponseBodyResult_Action() {
 
 func (*HttpResponseBodyResult_SkipRemaining) isHttpResponseBodyResult_Action() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Preserves the input unit.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBodyPassThrough struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1863,7 +4139,7 @@ type HttpResponseBodyPassThrough struct {
 
 func (x *HttpResponseBodyPassThrough) Reset() {
 	*x = HttpResponseBodyPassThrough{}
-	mi := &file_supervisor_middleware_proto_msgTypes[16]
+	mi := &file_supervisor_middleware_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1875,7 +4151,7 @@ func (x *HttpResponseBodyPassThrough) String() string {
 func (*HttpResponseBodyPassThrough) ProtoMessage() {}
 
 func (x *HttpResponseBodyPassThrough) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[16]
+	mi := &file_supervisor_middleware_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1888,12 +4164,15 @@ func (x *HttpResponseBodyPassThrough) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseBodyPassThrough.ProtoReflect.Descriptor instead.
 func (*HttpResponseBodyPassThrough) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{16}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{42}
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Finalizes this unit and ends the stage. This stage receives no later body or
 // trailer events. The current and later units continue through other stages.
 // For WHOLE_BODY_BYTES, this equals its nested action.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBodySkipRemaining struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Exactly one action for the current unit.
@@ -1909,7 +4188,7 @@ type HttpResponseBodySkipRemaining struct {
 
 func (x *HttpResponseBodySkipRemaining) Reset() {
 	*x = HttpResponseBodySkipRemaining{}
-	mi := &file_supervisor_middleware_proto_msgTypes[17]
+	mi := &file_supervisor_middleware_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1921,7 +4200,7 @@ func (x *HttpResponseBodySkipRemaining) String() string {
 func (*HttpResponseBodySkipRemaining) ProtoMessage() {}
 
 func (x *HttpResponseBodySkipRemaining) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[17]
+	mi := &file_supervisor_middleware_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1934,7 +4213,7 @@ func (x *HttpResponseBodySkipRemaining) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseBodySkipRemaining.ProtoReflect.Descriptor instead.
 func (*HttpResponseBodySkipRemaining) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{17}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *HttpResponseBodySkipRemaining) GetCurrent() isHttpResponseBodySkipRemaining_Current {
@@ -1980,7 +4259,10 @@ func (*HttpResponseBodySkipRemaining_PassThrough) isHttpResponseBodySkipRemainin
 
 func (*HttpResponseBodySkipRemaining_Transform) isHttpResponseBodySkipRemaining_Current() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Replaces the complete input unit.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseBodyTransform struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required replacement, limited to max_payload_bytes. Present empty data
@@ -1997,7 +4279,7 @@ type HttpResponseBodyTransform struct {
 
 func (x *HttpResponseBodyTransform) Reset() {
 	*x = HttpResponseBodyTransform{}
-	mi := &file_supervisor_middleware_proto_msgTypes[18]
+	mi := &file_supervisor_middleware_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2009,7 +4291,7 @@ func (x *HttpResponseBodyTransform) String() string {
 func (*HttpResponseBodyTransform) ProtoMessage() {}
 
 func (x *HttpResponseBodyTransform) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[18]
+	mi := &file_supervisor_middleware_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2022,7 +4304,7 @@ func (x *HttpResponseBodyTransform) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseBodyTransform.ProtoReflect.Descriptor instead.
 func (*HttpResponseBodyTransform) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{18}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *HttpResponseBodyTransform) GetReplacement() isHttpResponseBodyTransform_Replacement {
@@ -2052,11 +4334,14 @@ type HttpResponseBodyTransform_Data struct {
 
 func (*HttpResponseBodyTransform_Data) isHttpResponseBodyTransform_Replacement() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // The current normalized response trailers in wire order. Repeated names stay
 // as separate fields. A stage that completes WHOLE_BODY_BYTES or STREAM_BYTES
 // receives exactly one trailers event after its final body result, including
 // when this set is empty. SKIP, HEADERS_ONLY, semantically bodyless responses,
 // and stages ended by block, failure, or skip_remaining receive no trailers.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseTrailers struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Headers       []*HttpHeader          `protobuf:"bytes,1,rep,name=headers,proto3" json:"headers,omitempty"`
@@ -2066,7 +4351,7 @@ type HttpResponseTrailers struct {
 
 func (x *HttpResponseTrailers) Reset() {
 	*x = HttpResponseTrailers{}
-	mi := &file_supervisor_middleware_proto_msgTypes[19]
+	mi := &file_supervisor_middleware_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2078,7 +4363,7 @@ func (x *HttpResponseTrailers) String() string {
 func (*HttpResponseTrailers) ProtoMessage() {}
 
 func (x *HttpResponseTrailers) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[19]
+	mi := &file_supervisor_middleware_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2091,7 +4376,7 @@ func (x *HttpResponseTrailers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseTrailers.ProtoReflect.Descriptor instead.
 func (*HttpResponseTrailers) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{19}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *HttpResponseTrailers) GetHeaders() []*HttpHeader {
@@ -2101,6 +4386,7 @@ func (x *HttpResponseTrailers) GetHeaders() []*HttpHeader {
 	return nil
 }
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // Applies ordered trailer mutations atomically. An empty mutation list
 // preserves the current trailers. A write may target only a case-insensitive
 // name present in the trailers event; V1 cannot create a trailer name. Removal
@@ -2109,6 +4395,8 @@ func (x *HttpResponseTrailers) GetHeaders() []*HttpHeader {
 // apply whether mutations are empty or nonempty. Invalid diagnostics or
 // mutations make the entire result a middleware failure handled according to
 // on_error.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpResponseTrailersResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// At most 64 operations, 32 KiB of validated name/value data, and 64 KiB
@@ -2130,7 +4418,7 @@ type HttpResponseTrailersResult struct {
 
 func (x *HttpResponseTrailersResult) Reset() {
 	*x = HttpResponseTrailersResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[20]
+	mi := &file_supervisor_middleware_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2142,7 +4430,7 @@ func (x *HttpResponseTrailersResult) String() string {
 func (*HttpResponseTrailersResult) ProtoMessage() {}
 
 func (x *HttpResponseTrailersResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[20]
+	mi := &file_supervisor_middleware_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2155,7 +4443,7 @@ func (x *HttpResponseTrailersResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpResponseTrailersResult.ProtoReflect.Descriptor instead.
 func (*HttpResponseTrailersResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{20}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *HttpResponseTrailersResult) GetTrailerMutations() []*HeaderMutation {
@@ -2208,7 +4496,7 @@ type MiddlewareSessionEnd struct {
 
 func (x *MiddlewareSessionEnd) Reset() {
 	*x = MiddlewareSessionEnd{}
-	mi := &file_supervisor_middleware_proto_msgTypes[21]
+	mi := &file_supervisor_middleware_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2220,7 +4508,7 @@ func (x *MiddlewareSessionEnd) String() string {
 func (*MiddlewareSessionEnd) ProtoMessage() {}
 
 func (x *MiddlewareSessionEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[21]
+	mi := &file_supervisor_middleware_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2233,7 +4521,7 @@ func (x *MiddlewareSessionEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MiddlewareSessionEnd.ProtoReflect.Descriptor instead.
 func (*MiddlewareSessionEnd) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{21}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *MiddlewareSessionEnd) GetReason() MiddlewareSessionEndReason {
@@ -2264,7 +4552,7 @@ type MiddlewareSessionProtocolError struct {
 
 func (x *MiddlewareSessionProtocolError) Reset() {
 	*x = MiddlewareSessionProtocolError{}
-	mi := &file_supervisor_middleware_proto_msgTypes[22]
+	mi := &file_supervisor_middleware_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2276,7 +4564,7 @@ func (x *MiddlewareSessionProtocolError) String() string {
 func (*MiddlewareSessionProtocolError) ProtoMessage() {}
 
 func (x *MiddlewareSessionProtocolError) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[22]
+	mi := &file_supervisor_middleware_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2289,7 +4577,7 @@ func (x *MiddlewareSessionProtocolError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MiddlewareSessionProtocolError.ProtoReflect.Descriptor instead.
 func (*MiddlewareSessionProtocolError) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{22}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *MiddlewareSessionProtocolError) GetDomain() isMiddlewareSessionProtocolError_Domain {
@@ -2344,7 +4632,7 @@ type WebSocketProtocolError struct {
 
 func (x *WebSocketProtocolError) Reset() {
 	*x = WebSocketProtocolError{}
-	mi := &file_supervisor_middleware_proto_msgTypes[23]
+	mi := &file_supervisor_middleware_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2356,7 +4644,7 @@ func (x *WebSocketProtocolError) String() string {
 func (*WebSocketProtocolError) ProtoMessage() {}
 
 func (x *WebSocketProtocolError) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[23]
+	mi := &file_supervisor_middleware_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2369,7 +4657,7 @@ func (x *WebSocketProtocolError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketProtocolError.ProtoReflect.Descriptor instead.
 func (*WebSocketProtocolError) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{23}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{49}
 }
 
 // Middleware exchange error details, reserved for future categories.
@@ -2381,7 +4669,7 @@ type MiddlewareExchangeProtocolError struct {
 
 func (x *MiddlewareExchangeProtocolError) Reset() {
 	*x = MiddlewareExchangeProtocolError{}
-	mi := &file_supervisor_middleware_proto_msgTypes[24]
+	mi := &file_supervisor_middleware_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2393,7 +4681,7 @@ func (x *MiddlewareExchangeProtocolError) String() string {
 func (*MiddlewareExchangeProtocolError) ProtoMessage() {}
 
 func (x *MiddlewareExchangeProtocolError) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[24]
+	mi := &file_supervisor_middleware_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2406,7 +4694,7 @@ func (x *MiddlewareExchangeProtocolError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MiddlewareExchangeProtocolError.ProtoReflect.Descriptor instead.
 func (*MiddlewareExchangeProtocolError) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{24}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{50}
 }
 
 // WebSocketSessionEvent is one ordered event in a stage-local stream.
@@ -2428,7 +4716,7 @@ type WebSocketSessionEvent struct {
 
 func (x *WebSocketSessionEvent) Reset() {
 	*x = WebSocketSessionEvent{}
-	mi := &file_supervisor_middleware_proto_msgTypes[25]
+	mi := &file_supervisor_middleware_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2440,7 +4728,7 @@ func (x *WebSocketSessionEvent) String() string {
 func (*WebSocketSessionEvent) ProtoMessage() {}
 
 func (x *WebSocketSessionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[25]
+	mi := &file_supervisor_middleware_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2453,7 +4741,7 @@ func (x *WebSocketSessionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketSessionEvent.ProtoReflect.Descriptor instead.
 func (*WebSocketSessionEvent) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{25}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *WebSocketSessionEvent) GetEvent() isWebSocketSessionEvent_Event {
@@ -2548,7 +4836,7 @@ type WebSocketPreflight struct {
 
 func (x *WebSocketPreflight) Reset() {
 	*x = WebSocketPreflight{}
-	mi := &file_supervisor_middleware_proto_msgTypes[26]
+	mi := &file_supervisor_middleware_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2560,7 +4848,7 @@ func (x *WebSocketPreflight) String() string {
 func (*WebSocketPreflight) ProtoMessage() {}
 
 func (x *WebSocketPreflight) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[26]
+	mi := &file_supervisor_middleware_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2573,7 +4861,7 @@ func (x *WebSocketPreflight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketPreflight.ProtoReflect.Descriptor instead.
 func (*WebSocketPreflight) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{26}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *WebSocketPreflight) GetSessionId() string {
@@ -2636,7 +4924,7 @@ type WebSocketSessionStart struct {
 
 func (x *WebSocketSessionStart) Reset() {
 	*x = WebSocketSessionStart{}
-	mi := &file_supervisor_middleware_proto_msgTypes[27]
+	mi := &file_supervisor_middleware_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2648,7 +4936,7 @@ func (x *WebSocketSessionStart) String() string {
 func (*WebSocketSessionStart) ProtoMessage() {}
 
 func (x *WebSocketSessionStart) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[27]
+	mi := &file_supervisor_middleware_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2661,7 +4949,7 @@ func (x *WebSocketSessionStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketSessionStart.ProtoReflect.Descriptor instead.
 func (*WebSocketSessionStart) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{27}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *WebSocketSessionStart) GetSelectedSubprotocol() string {
@@ -2693,7 +4981,7 @@ type WebSocketMessage struct {
 
 func (x *WebSocketMessage) Reset() {
 	*x = WebSocketMessage{}
-	mi := &file_supervisor_middleware_proto_msgTypes[28]
+	mi := &file_supervisor_middleware_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2705,7 +4993,7 @@ func (x *WebSocketMessage) String() string {
 func (*WebSocketMessage) ProtoMessage() {}
 
 func (x *WebSocketMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[28]
+	mi := &file_supervisor_middleware_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2718,7 +5006,7 @@ func (x *WebSocketMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketMessage.ProtoReflect.Descriptor instead.
 func (*WebSocketMessage) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{28}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *WebSocketMessage) GetSequence() uint64 {
@@ -2792,7 +5080,7 @@ type WebSocketPreflightDecision struct {
 
 func (x *WebSocketPreflightDecision) Reset() {
 	*x = WebSocketPreflightDecision{}
-	mi := &file_supervisor_middleware_proto_msgTypes[29]
+	mi := &file_supervisor_middleware_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2804,7 +5092,7 @@ func (x *WebSocketPreflightDecision) String() string {
 func (*WebSocketPreflightDecision) ProtoMessage() {}
 
 func (x *WebSocketPreflightDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[29]
+	mi := &file_supervisor_middleware_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2817,7 +5105,7 @@ func (x *WebSocketPreflightDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketPreflightDecision.ProtoReflect.Descriptor instead.
 func (*WebSocketPreflightDecision) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{29}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *WebSocketPreflightDecision) GetAction() WebSocketPreflightAction {
@@ -2884,7 +5172,7 @@ type WebSocketMessageResult struct {
 
 func (x *WebSocketMessageResult) Reset() {
 	*x = WebSocketMessageResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[30]
+	mi := &file_supervisor_middleware_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2896,7 +5184,7 @@ func (x *WebSocketMessageResult) String() string {
 func (*WebSocketMessageResult) ProtoMessage() {}
 
 func (x *WebSocketMessageResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[30]
+	mi := &file_supervisor_middleware_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2909,7 +5197,7 @@ func (x *WebSocketMessageResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketMessageResult.ProtoReflect.Descriptor instead.
 func (*WebSocketMessageResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{30}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *WebSocketMessageResult) GetSequence() uint64 {
@@ -3010,7 +5298,7 @@ type WebSocketSessionEventResult struct {
 
 func (x *WebSocketSessionEventResult) Reset() {
 	*x = WebSocketSessionEventResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[31]
+	mi := &file_supervisor_middleware_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3022,7 +5310,7 @@ func (x *WebSocketSessionEventResult) String() string {
 func (*WebSocketSessionEventResult) ProtoMessage() {}
 
 func (x *WebSocketSessionEventResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[31]
+	mi := &file_supervisor_middleware_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3035,7 +5323,7 @@ func (x *WebSocketSessionEventResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebSocketSessionEventResult.ProtoReflect.Descriptor instead.
 func (*WebSocketSessionEventResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{31}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *WebSocketSessionEventResult) GetResult() isWebSocketSessionEventResult_Result {
@@ -3086,7 +5374,11 @@ type RequestContext struct {
 	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// Sandbox id that originated the request.
 	SandboxId string `protobuf:"bytes,2,opt,name=sandbox_id,json=sandboxId,proto3" json:"sandbox_id,omitempty"`
-	// Workload process that originated the request, when available.
+	// Workload process that opened the connection, when OpenShell resolved it.
+	// The identity is per connection: every request on a reused connection
+	// carries the process resolved when the connection was admitted. When the
+	// context would exceed its size limit, OpenShell drops the farthest
+	// ancestors first, then the whole process.
 	OriginatingProcess *Process `protobuf:"bytes,3,opt,name=originating_process,json=originatingProcess,proto3" json:"originating_process,omitempty"`
 	// Sandbox name that originated the request. For display and logging only.
 	// Names are workspace-scoped and may be reused for different sandbox
@@ -3102,7 +5394,7 @@ type RequestContext struct {
 
 func (x *RequestContext) Reset() {
 	*x = RequestContext{}
-	mi := &file_supervisor_middleware_proto_msgTypes[32]
+	mi := &file_supervisor_middleware_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3114,7 +5406,7 @@ func (x *RequestContext) String() string {
 func (*RequestContext) ProtoMessage() {}
 
 func (x *RequestContext) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[32]
+	mi := &file_supervisor_middleware_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3127,7 +5419,7 @@ func (x *RequestContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestContext.ProtoReflect.Descriptor instead.
 func (*RequestContext) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{32}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *RequestContext) GetRequestId() string {
@@ -3186,7 +5478,7 @@ type HttpRequestTarget struct {
 
 func (x *HttpRequestTarget) Reset() {
 	*x = HttpRequestTarget{}
-	mi := &file_supervisor_middleware_proto_msgTypes[33]
+	mi := &file_supervisor_middleware_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3198,7 +5490,7 @@ func (x *HttpRequestTarget) String() string {
 func (*HttpRequestTarget) ProtoMessage() {}
 
 func (x *HttpRequestTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[33]
+	mi := &file_supervisor_middleware_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3211,7 +5503,7 @@ func (x *HttpRequestTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpRequestTarget.ProtoReflect.Descriptor instead.
 func (*HttpRequestTarget) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{33}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *HttpRequestTarget) GetScheme() string {
@@ -3261,7 +5553,7 @@ type Process struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Executable path for the originating process.
 	Binary string `protobuf:"bytes,1,opt,name=binary,proto3" json:"binary,omitempty"`
-	// Process id within the sandbox.
+	// Process id within the sandbox. 0 when unknown.
 	Pid uint32 `protobuf:"varint,2,opt,name=pid,proto3" json:"pid,omitempty"`
 	// Executable paths for ancestor processes, nearest parent first.
 	Ancestors     []string `protobuf:"bytes,3,rep,name=ancestors,proto3" json:"ancestors,omitempty"`
@@ -3271,7 +5563,7 @@ type Process struct {
 
 func (x *Process) Reset() {
 	*x = Process{}
-	mi := &file_supervisor_middleware_proto_msgTypes[34]
+	mi := &file_supervisor_middleware_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3283,7 +5575,7 @@ func (x *Process) String() string {
 func (*Process) ProtoMessage() {}
 
 func (x *Process) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[34]
+	mi := &file_supervisor_middleware_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3296,7 +5588,7 @@ func (x *Process) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Process.ProtoReflect.Descriptor instead.
 func (*Process) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{34}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *Process) GetBinary() string {
@@ -3339,7 +5631,7 @@ type Finding struct {
 
 func (x *Finding) Reset() {
 	*x = Finding{}
-	mi := &file_supervisor_middleware_proto_msgTypes[35]
+	mi := &file_supervisor_middleware_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3351,7 +5643,7 @@ func (x *Finding) String() string {
 func (*Finding) ProtoMessage() {}
 
 func (x *Finding) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[35]
+	mi := &file_supervisor_middleware_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3364,7 +5656,7 @@ func (x *Finding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Finding.ProtoReflect.Descriptor instead.
 func (*Finding) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{35}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *Finding) GetType() string {
@@ -3414,7 +5706,7 @@ type WriteHeader struct {
 
 func (x *WriteHeader) Reset() {
 	*x = WriteHeader{}
-	mi := &file_supervisor_middleware_proto_msgTypes[36]
+	mi := &file_supervisor_middleware_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3426,7 +5718,7 @@ func (x *WriteHeader) String() string {
 func (*WriteHeader) ProtoMessage() {}
 
 func (x *WriteHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[36]
+	mi := &file_supervisor_middleware_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3439,7 +5731,7 @@ func (x *WriteHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteHeader.ProtoReflect.Descriptor instead.
 func (*WriteHeader) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{36}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *WriteHeader) GetName() string {
@@ -3473,7 +5765,7 @@ type RemoveHeader struct {
 
 func (x *RemoveHeader) Reset() {
 	*x = RemoveHeader{}
-	mi := &file_supervisor_middleware_proto_msgTypes[37]
+	mi := &file_supervisor_middleware_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3485,7 +5777,7 @@ func (x *RemoveHeader) String() string {
 func (*RemoveHeader) ProtoMessage() {}
 
 func (x *RemoveHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[37]
+	mi := &file_supervisor_middleware_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3498,7 +5790,7 @@ func (x *RemoveHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveHeader.ProtoReflect.Descriptor instead.
 func (*RemoveHeader) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{37}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *RemoveHeader) GetName() string {
@@ -3522,7 +5814,7 @@ type HeaderMutation struct {
 
 func (x *HeaderMutation) Reset() {
 	*x = HeaderMutation{}
-	mi := &file_supervisor_middleware_proto_msgTypes[38]
+	mi := &file_supervisor_middleware_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3534,7 +5826,7 @@ func (x *HeaderMutation) String() string {
 func (*HeaderMutation) ProtoMessage() {}
 
 func (x *HeaderMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[38]
+	mi := &file_supervisor_middleware_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3547,7 +5839,7 @@ func (x *HeaderMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeaderMutation.ProtoReflect.Descriptor instead.
 func (*HeaderMutation) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{38}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *HeaderMutation) GetOperation() isHeaderMutation_Operation {
@@ -3591,7 +5883,10 @@ func (*HeaderMutation_Write) isHeaderMutation_Operation() {}
 
 func (*HeaderMutation_Remove) isHeaderMutation_Operation() {}
 
+// Deprecated: legacy HTTP hooks, removed in 0.2.0.
 // HttpRequestResult contains the decision and optional request mutations.
+//
+// Deprecated: Marked as deprecated in supervisor_middleware.proto.
 type HttpRequestResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Allow or deny decision for this request.
@@ -3632,7 +5927,7 @@ type HttpRequestResult struct {
 
 func (x *HttpRequestResult) Reset() {
 	*x = HttpRequestResult{}
-	mi := &file_supervisor_middleware_proto_msgTypes[39]
+	mi := &file_supervisor_middleware_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3644,7 +5939,7 @@ func (x *HttpRequestResult) String() string {
 func (*HttpRequestResult) ProtoMessage() {}
 
 func (x *HttpRequestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_supervisor_middleware_proto_msgTypes[39]
+	mi := &file_supervisor_middleware_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3657,7 +5952,7 @@ func (x *HttpRequestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpRequestResult.ProtoReflect.Descriptor instead.
 func (*HttpRequestResult) Descriptor() ([]byte, []int) {
-	return file_supervisor_middleware_proto_rawDescGZIP(), []int{39}
+	return file_supervisor_middleware_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *HttpRequestResult) GetDecision() Decision {
@@ -3739,7 +6034,140 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\x0fmiddleware_name\x18\x02 \x01(\tR\x0emiddlewareName\"F\n" +
 	"\x16ValidateConfigResponse\x12\x14\n" +
 	"\x05valid\x18\x01 \x01(\bR\x05valid\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x95\x03\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xdb\x03\n" +
+	"\x14HttpRequestHookEvent\x12Q\n" +
+	"\tpreflight\x18\x01 \x01(\v21.openshell.middleware.v1.HttpRequestHookPreflightH\x00R\tpreflight\x12:\n" +
+	"\x05begin\x18\x02 \x01(\v2\".openshell.middleware.v1.HttpBeginH\x00R\x05begin\x12G\n" +
+	"\n" +
+	"whole_body\x18\x03 \x01(\v2&.openshell.middleware.v1.HttpWholeBodyH\x00R\twholeBody\x12J\n" +
+	"\vinput_chunk\x18\x04 \x01(\v2'.openshell.middleware.v1.HttpInputChunkH\x00R\n" +
+	"inputChunk\x12D\n" +
+	"\tinput_end\x18\x05 \x01(\v2%.openshell.middleware.v1.HttpInputEndH\x00R\binputEnd\x12P\n" +
+	"\vsession_end\x18\x06 \x01(\v2-.openshell.middleware.v1.MiddlewareSessionEndH\x00R\n" +
+	"sessionEndB\a\n" +
+	"\x05event\"\xdd\x03\n" +
+	"\x15HttpResponseHookEvent\x12R\n" +
+	"\tpreflight\x18\x01 \x01(\v22.openshell.middleware.v1.HttpResponseHookPreflightH\x00R\tpreflight\x12:\n" +
+	"\x05begin\x18\x02 \x01(\v2\".openshell.middleware.v1.HttpBeginH\x00R\x05begin\x12G\n" +
+	"\n" +
+	"whole_body\x18\x03 \x01(\v2&.openshell.middleware.v1.HttpWholeBodyH\x00R\twholeBody\x12J\n" +
+	"\vinput_chunk\x18\x04 \x01(\v2'.openshell.middleware.v1.HttpInputChunkH\x00R\n" +
+	"inputChunk\x12D\n" +
+	"\tinput_end\x18\x05 \x01(\v2%.openshell.middleware.v1.HttpInputEndH\x00R\binputEnd\x12P\n" +
+	"\vsession_end\x18\x06 \x01(\v2-.openshell.middleware.v1.MiddlewareSessionEndH\x00R\n" +
+	"sessionEndB\a\n" +
+	"\x05event\"\xf0\x03\n" +
+	"\x15HttpRequestHookResult\x12Y\n" +
+	"\x10preflight_result\x18\x01 \x01(\v2,.openshell.middleware.v1.HttpPreflightResultH\x00R\x0fpreflightResult\x12Z\n" +
+	"\x11whole_body_result\x18\x02 \x01(\v2,.openshell.middleware.v1.HttpWholeBodyResultH\x00R\x0fwholeBodyResult\x12M\n" +
+	"\foutput_start\x18\x03 \x01(\v2(.openshell.middleware.v1.HttpOutputStartH\x00R\voutputStart\x12M\n" +
+	"\foutput_chunk\x18\x04 \x01(\v2(.openshell.middleware.v1.HttpOutputChunkH\x00R\voutputChunk\x12=\n" +
+	"\x06finish\x18\x05 \x01(\v2#.openshell.middleware.v1.HttpFinishH\x00R\x06finish\x129\n" +
+	"\x04deny\x18\x06 \x01(\v2#.openshell.middleware.v1.HttpDenialH\x00R\x04denyB\b\n" +
+	"\x06result\"\x84\x04\n" +
+	"\x16HttpResponseHookResult\x12Y\n" +
+	"\x10preflight_result\x18\x01 \x01(\v2,.openshell.middleware.v1.HttpPreflightResultH\x00R\x0fpreflightResult\x12Z\n" +
+	"\x11whole_body_result\x18\x02 \x01(\v2,.openshell.middleware.v1.HttpWholeBodyResultH\x00R\x0fwholeBodyResult\x12M\n" +
+	"\foutput_start\x18\x03 \x01(\v2(.openshell.middleware.v1.HttpOutputStartH\x00R\voutputStart\x12M\n" +
+	"\foutput_chunk\x18\x04 \x01(\v2(.openshell.middleware.v1.HttpOutputChunkH\x00R\voutputChunk\x12=\n" +
+	"\x06finish\x18\x05 \x01(\v2#.openshell.middleware.v1.HttpFinishH\x00R\x06finish\x12L\n" +
+	"\x0eblock_delivery\x18\x06 \x01(\v2#.openshell.middleware.v1.HttpDenialH\x00R\rblockDeliveryB\b\n" +
+	"\x06result\"\xa0\x01\n" +
+	"\x17HttpBodyModeUnavailable\x129\n" +
+	"\x04mode\x18\x01 \x01(\x0e2%.openshell.middleware.v1.HttpBodyModeR\x04mode\x12J\n" +
+	"\x06reason\x18\x02 \x01(\x0e22.openshell.middleware.v1.HttpBodyUnavailableReasonR\x06reason\"\x9d\x05\n" +
+	"\x18HttpRequestHookPreflight\x12K\n" +
+	"\arequest\x18\x01 \x01(\v21.openshell.middleware.v1.HttpRequestPreflightHeadR\arequest\x12H\n" +
+	"\x05phase\x18\x02 \x01(\x0e22.openshell.middleware.v1.SupervisorMiddlewarePhaseR\x05phase\x12A\n" +
+	"\acontext\x18\x03 \x01(\v2'.openshell.middleware.v1.RequestContextR\acontext\x12'\n" +
+	"\x0fmiddleware_name\x18\x04 \x01(\tR\x0emiddlewareName\x12/\n" +
+	"\x06config\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06config\x12W\n" +
+	"\x14permitted_body_modes\x18\x06 \x03(\x0e2%.openshell.middleware.v1.HttpBodyModeR\x12permittedBodyModes\x12f\n" +
+	"\x16unavailable_body_modes\x18\a \x03(\v20.openshell.middleware.v1.HttpBodyModeUnavailableR\x14unavailableBodyModes\x12?\n" +
+	"\x06limits\x18\b \x01(\v2'.openshell.middleware.v1.HttpBodyLimitsR\x06limits\x123\n" +
+	"\x13declared_body_bytes\x18\t \x01(\x04H\x00R\x11declaredBodyBytes\x88\x01\x01B\x16\n" +
+	"\x14_declared_body_bytes\"\xa1\x05\n" +
+	"\x19HttpResponseHookPreflight\x12N\n" +
+	"\bresponse\x18\x01 \x01(\v22.openshell.middleware.v1.HttpResponsePreflightHeadR\bresponse\x12H\n" +
+	"\x05phase\x18\x02 \x01(\x0e22.openshell.middleware.v1.SupervisorMiddlewarePhaseR\x05phase\x12A\n" +
+	"\acontext\x18\x03 \x01(\v2'.openshell.middleware.v1.RequestContextR\acontext\x12'\n" +
+	"\x0fmiddleware_name\x18\x04 \x01(\tR\x0emiddlewareName\x12/\n" +
+	"\x06config\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06config\x12W\n" +
+	"\x14permitted_body_modes\x18\x06 \x03(\x0e2%.openshell.middleware.v1.HttpBodyModeR\x12permittedBodyModes\x12f\n" +
+	"\x16unavailable_body_modes\x18\a \x03(\v20.openshell.middleware.v1.HttpBodyModeUnavailableR\x14unavailableBodyModes\x12?\n" +
+	"\x06limits\x18\b \x01(\v2'.openshell.middleware.v1.HttpBodyLimitsR\x06limits\x123\n" +
+	"\x13declared_body_bytes\x18\t \x01(\x04H\x00R\x11declaredBodyBytes\x88\x01\x01B\x16\n" +
+	"\x14_declared_body_bytes\"\x9d\x01\n" +
+	"\x18HttpRequestPreflightHead\x12B\n" +
+	"\x06target\x18\x01 \x01(\v2*.openshell.middleware.v1.HttpRequestTargetR\x06target\x12=\n" +
+	"\aheaders\x18\x02 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\aheaders\"\x8d\x02\n" +
+	"\x19HttpResponsePreflightHead\x12B\n" +
+	"\x06target\x18\x01 \x01(\v2*.openshell.middleware.v1.HttpRequestTargetR\x06target\x12\x1f\n" +
+	"\vstatus_code\x18\x02 \x01(\rR\n" +
+	"statusCode\x12=\n" +
+	"\aheaders\x18\x03 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\aheaders\x12L\n" +
+	"\x0frequest_headers\x18\x04 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\x0erequestHeaders\"\xf9\x01\n" +
+	"\x0eHttpBodyLimits\x12&\n" +
+	"\x0fmax_chunk_bytes\x18\x01 \x01(\x04R\rmaxChunkBytes\x12/\n" +
+	"\x14max_whole_body_bytes\x18\x02 \x01(\x04R\x11maxWholeBodyBytes\x12<\n" +
+	"\fidle_timeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\vidleTimeout\x126\n" +
+	"\x15max_output_body_bytes\x18\x04 \x01(\x04H\x00R\x12maxOutputBodyBytes\x88\x01\x01B\x18\n" +
+	"\x16_max_output_body_bytes\"\xe6\x02\n" +
+	"\x13HttpPreflightResult\x12[\n" +
+	"\x15continue_without_body\x18\x01 \x01(\v2%.openshell.middleware.v1.HttpContinueH\x00R\x13continueWithoutBody\x12@\n" +
+	"\ainspect\x18\x02 \x01(\v2$.openshell.middleware.v1.HttpInspectH\x00R\ainspect\x12R\n" +
+	"\x10header_mutations\x18\x03 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x0fheaderMutations\x12P\n" +
+	"\vdiagnostics\x18\x04 \x01(\v2..openshell.middleware.v1.MiddlewareDiagnosticsR\vdiagnosticsB\n" +
+	"\n" +
+	"\bdecision\"\x0e\n" +
+	"\fHttpContinue\"\xa5\x01\n" +
+	"\vHttpInspect\x12K\n" +
+	"\n" +
+	"whole_body\x18\x01 \x01(\v2*.openshell.middleware.v1.HttpWholeBodyModeH\x00R\twholeBody\x12A\n" +
+	"\x06duplex\x18\x02 \x01(\v2'.openshell.middleware.v1.HttpDuplexModeH\x00R\x06duplexB\x06\n" +
+	"\x04mode\"9\n" +
+	"\x11HttpWholeBodyMode\x12$\n" +
+	"\x0emax_body_bytes\x18\x01 \x01(\x04R\fmaxBodyBytes\"\x10\n" +
+	"\x0eHttpDuplexMode\"J\n" +
+	"\tHttpBegin\x12=\n" +
+	"\aheaders\x18\x01 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\aheaders\"d\n" +
+	"\rHttpWholeBody\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12?\n" +
+	"\btrailers\x18\x02 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\btrailers\"\x85\x03\n" +
+	"\x13HttpWholeBodyResult\x12F\n" +
+	"\tunchanged\x18\x01 \x01(\v2&.openshell.middleware.v1.HttpUnchangedH\x00R\tunchanged\x12\"\n" +
+	"\vreplacement\x18\x02 \x01(\fH\x00R\vreplacement\x12R\n" +
+	"\x10header_mutations\x18\x03 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x0fheaderMutations\x12T\n" +
+	"\x11trailer_mutations\x18\x04 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x10trailerMutations\x12P\n" +
+	"\vdiagnostics\x18\x05 \x01(\v2..openshell.middleware.v1.MiddlewareDiagnosticsR\vdiagnosticsB\x06\n" +
+	"\x04body\"\x0f\n" +
+	"\rHttpUnchanged\"$\n" +
+	"\x0eHttpInputChunk\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\"O\n" +
+	"\fHttpInputEnd\x12?\n" +
+	"\btrailers\x18\x01 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\btrailers\"\xac\x01\n" +
+	"\x0fHttpOutputStart\x12R\n" +
+	"\x10header_mutations\x18\x01 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x0fheaderMutations\x12/\n" +
+	"\x11output_body_bytes\x18\x02 \x01(\x04H\x00R\x0foutputBodyBytes\x88\x01\x01B\x14\n" +
+	"\x12_output_body_bytes\"%\n" +
+	"\x0fHttpOutputChunk\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\"\xb4\x01\n" +
+	"\n" +
+	"HttpFinish\x12T\n" +
+	"\x11trailer_mutations\x18\x01 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x10trailerMutations\x12P\n" +
+	"\vdiagnostics\x18\x02 \x01(\v2..openshell.middleware.v1.MiddlewareDiagnosticsR\vdiagnostics\"^\n" +
+	"\n" +
+	"HttpDenial\x12P\n" +
+	"\vdiagnostics\x18\x01 \x01(\v2..openshell.middleware.v1.MiddlewareDiagnosticsR\vdiagnostics\"\xa5\x02\n" +
+	"\x15MiddlewareDiagnostics\x12\x16\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vreason_code\x18\x02 \x01(\tR\n" +
+	"reasonCode\x12<\n" +
+	"\bfindings\x18\x03 \x03(\v2 .openshell.middleware.v1.FindingR\bfindings\x12X\n" +
+	"\bmetadata\x18\x04 \x03(\v2<.openshell.middleware.v1.MiddlewareDiagnostics.MetadataEntryR\bmetadata\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x99\x03\n" +
 	"\x15HttpRequestEvaluation\x12H\n" +
 	"\x05phase\x18\x01 \x01(\x0e22.openshell.middleware.v1.SupervisorMiddlewarePhaseR\x05phase\x12A\n" +
 	"\acontext\x18\x02 \x01(\v2'.openshell.middleware.v1.RequestContextR\acontext\x12/\n" +
@@ -3747,24 +6175,24 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\x06target\x18\x04 \x01(\v2*.openshell.middleware.v1.HttpRequestTargetR\x06target\x12=\n" +
 	"\aheaders\x18\x05 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\aheaders\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\fR\x04body\x12'\n" +
-	"\x0fmiddleware_name\x18\a \x01(\tR\x0emiddlewareName\"6\n" +
+	"\x0fmiddleware_name\x18\a \x01(\tR\x0emiddlewareName:\x02\x18\x01\"6\n" +
 	"\n" +
 	"HttpHeader\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xd0\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xd4\x02\n" +
 	"\x11HttpResponseEvent\x12N\n" +
 	"\tpreflight\x18\x01 \x01(\v2..openshell.middleware.v1.HttpResponsePreflightH\x00R\tpreflight\x12C\n" +
 	"\x04body\x18\x02 \x01(\v2-.openshell.middleware.v1.HttpResponseBodyUnitH\x00R\x04body\x12K\n" +
 	"\btrailers\x18\x04 \x01(\v2-.openshell.middleware.v1.HttpResponseTrailersH\x00R\btrailers\x12P\n" +
 	"\vsession_end\x18\x03 \x01(\v2-.openshell.middleware.v1.MiddlewareSessionEndH\x00R\n" +
-	"sessionEndB\a\n" +
-	"\x05event\"\xba\x02\n" +
+	"sessionEnd:\x02\x18\x01B\a\n" +
+	"\x05event\"\xbe\x02\n" +
 	"\x17HttpResponseEventResult\x12a\n" +
 	"\x10preflight_result\x18\x01 \x01(\v24.openshell.middleware.v1.HttpResponsePreflightResultH\x00R\x0fpreflightResult\x12R\n" +
 	"\vbody_result\x18\x02 \x01(\v2/.openshell.middleware.v1.HttpResponseBodyResultH\x00R\n" +
 	"bodyResult\x12^\n" +
-	"\x0ftrailers_result\x18\x03 \x01(\v23.openshell.middleware.v1.HttpResponseTrailersResultH\x00R\x0etrailersResultB\b\n" +
-	"\x06result\"\xe5\x03\n" +
+	"\x0ftrailers_result\x18\x03 \x01(\v23.openshell.middleware.v1.HttpResponseTrailersResultH\x00R\x0etrailersResult:\x02\x18\x01B\b\n" +
+	"\x06result\"\xe9\x03\n" +
 	"\x15HttpResponsePreflight\x12A\n" +
 	"\acontext\x18\x01 \x01(\v2'.openshell.middleware.v1.RequestContextR\acontext\x12B\n" +
 	"\x06target\x18\x02 \x01(\v2*.openshell.middleware.v1.HttpRequestTargetR\x06target\x12\x1f\n" +
@@ -3774,7 +6202,7 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\x0fmiddleware_name\x18\x05 \x01(\tR\x0emiddlewareName\x12/\n" +
 	"\x06config\x18\x06 \x01(\v2\x17.google.protobuf.StructR\x06config\x12*\n" +
 	"\x11max_payload_bytes\x18\a \x01(\x04R\x0fmaxPayloadBytes\x12_\n" +
-	"\x14permitted_body_modes\x18\b \x03(\x0e2-.openshell.middleware.v1.HttpResponseBodyModeR\x12permittedBodyModes\"\xb5\x04\n" +
+	"\x14permitted_body_modes\x18\b \x03(\x0e2-.openshell.middleware.v1.HttpResponseBodyModeR\x12permittedBodyModes:\x02\x18\x01\"\xb9\x04\n" +
 	"\x1bHttpResponsePreflightResult\x12H\n" +
 	"\x04skip\x18\x01 \x01(\v22.openshell.middleware.v1.HttpResponsePreflightSkipH\x00R\x04skip\x12Q\n" +
 	"\ainspect\x18\x02 \x01(\v25.openshell.middleware.v1.HttpResponsePreflightInspectH\x00R\ainspect\x12[\n" +
@@ -3786,18 +6214,18 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\bmetadata\x18\x06 \x03(\v2B.openshell.middleware.v1.HttpResponsePreflightResult.MetadataEntryR\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
-	"\x06action\"\x1b\n" +
-	"\x19HttpResponsePreflightSkip\"\x1b\n" +
-	"\x19HttpResponseBlockDelivery\"\xbe\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x02\x18\x01B\b\n" +
+	"\x06action\"\x1f\n" +
+	"\x19HttpResponsePreflightSkip:\x02\x18\x01\"\x1f\n" +
+	"\x19HttpResponseBlockDelivery:\x02\x18\x01\"\xc2\x01\n" +
 	"\x1cHttpResponsePreflightInspect\x12J\n" +
 	"\tbody_mode\x18\x01 \x01(\x0e2-.openshell.middleware.v1.HttpResponseBodyModeR\bbodyMode\x12R\n" +
-	"\x10header_mutations\x18\x02 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x0fheaderMutations\"w\n" +
+	"\x10header_mutations\x18\x02 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x0fheaderMutations:\x02\x18\x01\"{\n" +
 	"\x14HttpResponseBodyUnit\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x12\"\n" +
-	"\rend_of_stream\x18\x03 \x01(\bR\vendOfStreamB\t\n" +
-	"\apayload\"\xba\x05\n" +
+	"\rend_of_stream\x18\x03 \x01(\bR\vendOfStream:\x02\x18\x01B\t\n" +
+	"\apayload\"\xbe\x05\n" +
 	"\x16HttpResponseBodyResult\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12Y\n" +
 	"\fpass_through\x18\x02 \x01(\v24.openshell.middleware.v1.HttpResponseBodyPassThroughH\x00R\vpassThrough\x12R\n" +
@@ -3811,18 +6239,18 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\bmetadata\x18\a \x03(\v2=.openshell.middleware.v1.HttpResponseBodyResult.MetadataEntryR\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
-	"\x06action\"\x1d\n" +
-	"\x1bHttpResponseBodyPassThrough\"\xd9\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x02\x18\x01B\b\n" +
+	"\x06action\"!\n" +
+	"\x1bHttpResponseBodyPassThrough:\x02\x18\x01\"\xdd\x01\n" +
 	"\x1dHttpResponseBodySkipRemaining\x12Y\n" +
 	"\fpass_through\x18\x01 \x01(\v24.openshell.middleware.v1.HttpResponseBodyPassThroughH\x00R\vpassThrough\x12R\n" +
-	"\ttransform\x18\x02 \x01(\v22.openshell.middleware.v1.HttpResponseBodyTransformH\x00R\ttransformB\t\n" +
-	"\acurrent\"@\n" +
+	"\ttransform\x18\x02 \x01(\v22.openshell.middleware.v1.HttpResponseBodyTransformH\x00R\ttransform:\x02\x18\x01B\t\n" +
+	"\acurrent\"D\n" +
 	"\x19HttpResponseBodyTransform\x12\x14\n" +
-	"\x04data\x18\x01 \x01(\fH\x00R\x04dataB\r\n" +
-	"\vreplacement\"U\n" +
+	"\x04data\x18\x01 \x01(\fH\x00R\x04data:\x02\x18\x01B\r\n" +
+	"\vreplacement\"Y\n" +
 	"\x14HttpResponseTrailers\x12=\n" +
-	"\aheaders\x18\x01 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\aheaders\"\x85\x03\n" +
+	"\aheaders\x18\x01 \x03(\v2#.openshell.middleware.v1.HttpHeaderR\aheaders:\x02\x18\x01\"\x89\x03\n" +
 	"\x1aHttpResponseTrailersResult\x12T\n" +
 	"\x11trailer_mutations\x18\x01 \x03(\v2'.openshell.middleware.v1.HeaderMutationR\x10trailerMutations\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1f\n" +
@@ -3832,7 +6260,7 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\bmetadata\x18\x05 \x03(\v2A.openshell.middleware.v1.HttpResponseTrailersResult.MetadataEntryR\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc3\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x02\x18\x01\"\xc3\x01\n" +
 	"\x14MiddlewareSessionEnd\x12K\n" +
 	"\x06reason\x18\x01 \x01(\x0e23.openshell.middleware.v1.MiddlewareSessionEndReasonR\x06reason\x12^\n" +
 	"\x0eprotocol_error\x18\x02 \x01(\v27.openshell.middleware.v1.MiddlewareSessionProtocolErrorR\rprotocolError\"\xe9\x01\n" +
@@ -3931,7 +6359,7 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\x0eHeaderMutation\x12<\n" +
 	"\x05write\x18\x01 \x01(\v2$.openshell.middleware.v1.WriteHeaderH\x00R\x05write\x12?\n" +
 	"\x06remove\x18\x02 \x01(\v2%.openshell.middleware.v1.RemoveHeaderH\x00R\x06removeB\v\n" +
-	"\toperation\"\xdf\x03\n" +
+	"\toperation\"\xe3\x03\n" +
 	"\x11HttpRequestResult\x12=\n" +
 	"\bdecision\x18\x01 \x01(\x0e2!.openshell.middleware.v1.DecisionR\bdecision\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
@@ -3944,12 +6372,25 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"reasonCode\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\xc1\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x02\x18\x01*h\n" +
+	"\fHttpBodyMode\x12\x1e\n" +
+	"\x1aHTTP_BODY_MODE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19HTTP_BODY_MODE_WHOLE_BODY\x10\x01\x12\x19\n" +
+	"\x15HTTP_BODY_MODE_DUPLEX\x10\x02*\x8b\x03\n" +
+	"\x19HttpBodyUnavailableReason\x12,\n" +
+	"(HTTP_BODY_UNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12)\n" +
+	"%HTTP_BODY_UNAVAILABLE_REASON_BODYLESS\x10\x01\x12(\n" +
+	"$HTTP_BODY_UNAVAILABLE_REASON_PARTIAL\x10\x02\x12-\n" +
+	")HTTP_BODY_UNAVAILABLE_REASON_NO_TRANSFORM\x10\x03\x12(\n" +
+	"$HTTP_BODY_UNAVAILABLE_REASON_ENCODED\x10\x04\x12+\n" +
+	"'HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT\x10\x05\x12+\n" +
+	"'HTTP_BODY_UNAVAILABLE_REASON_OPEN_ENDED\x10\x06\x128\n" +
+	"4HTTP_BODY_UNAVAILABLE_REASON_TRUNCATION_UNDETECTABLE\x10\a*\xc5\x01\n" +
 	"\x14HttpResponseBodyMode\x12'\n" +
 	"#HTTP_RESPONSE_BODY_MODE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$HTTP_RESPONSE_BODY_MODE_HEADERS_ONLY\x10\x01\x12,\n" +
 	"(HTTP_RESPONSE_BODY_MODE_WHOLE_BODY_BYTES\x10\x02\x12(\n" +
-	"$HTTP_RESPONSE_BODY_MODE_STREAM_BYTES\x10\x03*\xf9\x04\n" +
+	"$HTTP_RESPONSE_BODY_MODE_STREAM_BYTES\x10\x03\x1a\x02\x18\x01*\xf9\x04\n" +
 	"\x1aMiddlewareSessionEndReason\x12-\n" +
 	")MIDDLEWARE_SESSION_END_REASON_UNSPECIFIED\x10\x00\x12(\n" +
 	"$MIDDLEWARE_SESSION_END_REASON_NORMAL\x10\x01\x127\n" +
@@ -3986,14 +6427,17 @@ const file_supervisor_middleware_proto_rawDesc = "" +
 	"\"EXISTING_HEADER_ACTION_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEXISTING_HEADER_ACTION_APPEND\x10\x01\x12$\n" +
 	" EXISTING_HEADER_ACTION_OVERWRITE\x10\x02\x12\x1f\n" +
-	"\x1bEXISTING_HEADER_ACTION_SKIP\x10\x032\xf0\x03\n" +
+	"\x1bEXISTING_HEADER_ACTION_SKIP\x10\x032\xf5\x03\n" +
 	"\x14SupervisorMiddleware\x12k\n" +
 	"\bDescribe\x122.openshell.middleware.v1.MiddlewareDescribeRequest\x1a+.openshell.middleware.v1.MiddlewareManifest\x12q\n" +
-	"\x0eValidateConfig\x12..openshell.middleware.v1.ValidateConfigRequest\x1a/.openshell.middleware.v1.ValidateConfigResponse\x12q\n" +
-	"\x13EvaluateHttpRequest\x12..openshell.middleware.v1.HttpRequestEvaluation\x1a*.openshell.middleware.v1.HttpRequestResult\x12\x84\x01\n" +
-	"\x18EvaluateWebSocketSession\x12..openshell.middleware.v1.WebSocketSessionEvent\x1a4.openshell.middleware.v1.WebSocketSessionEventResult(\x010\x012\x85\x01\n" +
-	"\x15HttpResponsePreReturn\x12l\n" +
-	"\bEvaluate\x12*.openshell.middleware.v1.HttpResponseEvent\x1a0.openshell.middleware.v1.HttpResponseEventResult(\x010\x01B\x89\x02\n" +
+	"\x0eValidateConfig\x12..openshell.middleware.v1.ValidateConfigRequest\x1a/.openshell.middleware.v1.ValidateConfigResponse\x12v\n" +
+	"\x13EvaluateHttpRequest\x12..openshell.middleware.v1.HttpRequestEvaluation\x1a*.openshell.middleware.v1.HttpRequestResult\"\x03\x88\x02\x01\x12\x84\x01\n" +
+	"\x18EvaluateWebSocketSession\x12..openshell.middleware.v1.WebSocketSessionEvent\x1a4.openshell.middleware.v1.WebSocketSessionEventResult(\x010\x012\x8a\x02\n" +
+	"\tHttpHooks\x12|\n" +
+	"\x17EvaluateHttpRequestHook\x12-.openshell.middleware.v1.HttpRequestHookEvent\x1a..openshell.middleware.v1.HttpRequestHookResult(\x010\x01\x12\x7f\n" +
+	"\x18EvaluateHttpResponseHook\x12..openshell.middleware.v1.HttpResponseHookEvent\x1a/.openshell.middleware.v1.HttpResponseHookResult(\x010\x012\x8f\x01\n" +
+	"\x15HttpResponsePreReturn\x12q\n" +
+	"\bEvaluate\x12*.openshell.middleware.v1.HttpResponseEvent\x1a0.openshell.middleware.v1.HttpResponseEventResult\"\x03\x88\x02\x01(\x010\x01\x1a\x03\x88\x02\x01B\x89\x02\n" +
 	"\x1bcom.openshell.middleware.v1B\x19SupervisorMiddlewareProtoP\x01ZQgithub.com/agentnameservice/ans-openshell/gen/openshell/middlewarev1;middlewarev1\xa2\x02\x03OMX\xaa\x02\x17Openshell.Middleware.V1\xca\x02\x17Openshell\\Middleware\\V1\xe2\x02#Openshell\\Middleware\\V1\\GPBMetadata\xea\x02\x19Openshell::Middleware::V1b\x06proto3"
 
 var (
@@ -4008,153 +6452,251 @@ func file_supervisor_middleware_proto_rawDescGZIP() []byte {
 	return file_supervisor_middleware_proto_rawDescData
 }
 
-var file_supervisor_middleware_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_supervisor_middleware_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_supervisor_middleware_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_supervisor_middleware_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
 var file_supervisor_middleware_proto_goTypes = []any{
-	(HttpResponseBodyMode)(0),               // 0: openshell.middleware.v1.HttpResponseBodyMode
-	(MiddlewareSessionEndReason)(0),         // 1: openshell.middleware.v1.MiddlewareSessionEndReason
-	(SupervisorMiddlewareOperation)(0),      // 2: openshell.middleware.v1.SupervisorMiddlewareOperation
-	(SupervisorMiddlewarePhase)(0),          // 3: openshell.middleware.v1.SupervisorMiddlewarePhase
-	(WebSocketPreflightAction)(0),           // 4: openshell.middleware.v1.WebSocketPreflightAction
-	(Decision)(0),                           // 5: openshell.middleware.v1.Decision
-	(ExistingHeaderAction)(0),               // 6: openshell.middleware.v1.ExistingHeaderAction
-	(*MiddlewareDescribeRequest)(nil),       // 7: openshell.middleware.v1.MiddlewareDescribeRequest
-	(*MiddlewareManifest)(nil),              // 8: openshell.middleware.v1.MiddlewareManifest
-	(*MiddlewareBinding)(nil),               // 9: openshell.middleware.v1.MiddlewareBinding
-	(*ValidateConfigRequest)(nil),           // 10: openshell.middleware.v1.ValidateConfigRequest
-	(*ValidateConfigResponse)(nil),          // 11: openshell.middleware.v1.ValidateConfigResponse
-	(*HttpRequestEvaluation)(nil),           // 12: openshell.middleware.v1.HttpRequestEvaluation
-	(*HttpHeader)(nil),                      // 13: openshell.middleware.v1.HttpHeader
-	(*HttpResponseEvent)(nil),               // 14: openshell.middleware.v1.HttpResponseEvent
-	(*HttpResponseEventResult)(nil),         // 15: openshell.middleware.v1.HttpResponseEventResult
-	(*HttpResponsePreflight)(nil),           // 16: openshell.middleware.v1.HttpResponsePreflight
-	(*HttpResponsePreflightResult)(nil),     // 17: openshell.middleware.v1.HttpResponsePreflightResult
-	(*HttpResponsePreflightSkip)(nil),       // 18: openshell.middleware.v1.HttpResponsePreflightSkip
-	(*HttpResponseBlockDelivery)(nil),       // 19: openshell.middleware.v1.HttpResponseBlockDelivery
-	(*HttpResponsePreflightInspect)(nil),    // 20: openshell.middleware.v1.HttpResponsePreflightInspect
-	(*HttpResponseBodyUnit)(nil),            // 21: openshell.middleware.v1.HttpResponseBodyUnit
-	(*HttpResponseBodyResult)(nil),          // 22: openshell.middleware.v1.HttpResponseBodyResult
-	(*HttpResponseBodyPassThrough)(nil),     // 23: openshell.middleware.v1.HttpResponseBodyPassThrough
-	(*HttpResponseBodySkipRemaining)(nil),   // 24: openshell.middleware.v1.HttpResponseBodySkipRemaining
-	(*HttpResponseBodyTransform)(nil),       // 25: openshell.middleware.v1.HttpResponseBodyTransform
-	(*HttpResponseTrailers)(nil),            // 26: openshell.middleware.v1.HttpResponseTrailers
-	(*HttpResponseTrailersResult)(nil),      // 27: openshell.middleware.v1.HttpResponseTrailersResult
-	(*MiddlewareSessionEnd)(nil),            // 28: openshell.middleware.v1.MiddlewareSessionEnd
-	(*MiddlewareSessionProtocolError)(nil),  // 29: openshell.middleware.v1.MiddlewareSessionProtocolError
-	(*WebSocketProtocolError)(nil),          // 30: openshell.middleware.v1.WebSocketProtocolError
-	(*MiddlewareExchangeProtocolError)(nil), // 31: openshell.middleware.v1.MiddlewareExchangeProtocolError
-	(*WebSocketSessionEvent)(nil),           // 32: openshell.middleware.v1.WebSocketSessionEvent
-	(*WebSocketPreflight)(nil),              // 33: openshell.middleware.v1.WebSocketPreflight
-	(*WebSocketSessionStart)(nil),           // 34: openshell.middleware.v1.WebSocketSessionStart
-	(*WebSocketMessage)(nil),                // 35: openshell.middleware.v1.WebSocketMessage
-	(*WebSocketPreflightDecision)(nil),      // 36: openshell.middleware.v1.WebSocketPreflightDecision
-	(*WebSocketMessageResult)(nil),          // 37: openshell.middleware.v1.WebSocketMessageResult
-	(*WebSocketSessionEventResult)(nil),     // 38: openshell.middleware.v1.WebSocketSessionEventResult
-	(*RequestContext)(nil),                  // 39: openshell.middleware.v1.RequestContext
-	(*HttpRequestTarget)(nil),               // 40: openshell.middleware.v1.HttpRequestTarget
-	(*Process)(nil),                         // 41: openshell.middleware.v1.Process
-	(*Finding)(nil),                         // 42: openshell.middleware.v1.Finding
-	(*WriteHeader)(nil),                     // 43: openshell.middleware.v1.WriteHeader
-	(*RemoveHeader)(nil),                    // 44: openshell.middleware.v1.RemoveHeader
-	(*HeaderMutation)(nil),                  // 45: openshell.middleware.v1.HeaderMutation
-	(*HttpRequestResult)(nil),               // 46: openshell.middleware.v1.HttpRequestResult
-	nil,                                     // 47: openshell.middleware.v1.HttpResponsePreflightResult.MetadataEntry
-	nil,                                     // 48: openshell.middleware.v1.HttpResponseBodyResult.MetadataEntry
-	nil,                                     // 49: openshell.middleware.v1.HttpResponseTrailersResult.MetadataEntry
-	nil,                                     // 50: openshell.middleware.v1.WebSocketPreflightDecision.MetadataEntry
-	nil,                                     // 51: openshell.middleware.v1.WebSocketMessageResult.MetadataEntry
-	nil,                                     // 52: openshell.middleware.v1.HttpRequestResult.MetadataEntry
-	(*extensionv1.PeerMetadata)(nil),        // 53: openshell.extension.v1.PeerMetadata
-	(*durationpb.Duration)(nil),             // 54: google.protobuf.Duration
-	(*structpb.Struct)(nil),                 // 55: google.protobuf.Struct
+	(HttpBodyMode)(0),                       // 0: openshell.middleware.v1.HttpBodyMode
+	(HttpBodyUnavailableReason)(0),          // 1: openshell.middleware.v1.HttpBodyUnavailableReason
+	(HttpResponseBodyMode)(0),               // 2: openshell.middleware.v1.HttpResponseBodyMode
+	(MiddlewareSessionEndReason)(0),         // 3: openshell.middleware.v1.MiddlewareSessionEndReason
+	(SupervisorMiddlewareOperation)(0),      // 4: openshell.middleware.v1.SupervisorMiddlewareOperation
+	(SupervisorMiddlewarePhase)(0),          // 5: openshell.middleware.v1.SupervisorMiddlewarePhase
+	(WebSocketPreflightAction)(0),           // 6: openshell.middleware.v1.WebSocketPreflightAction
+	(Decision)(0),                           // 7: openshell.middleware.v1.Decision
+	(ExistingHeaderAction)(0),               // 8: openshell.middleware.v1.ExistingHeaderAction
+	(*MiddlewareDescribeRequest)(nil),       // 9: openshell.middleware.v1.MiddlewareDescribeRequest
+	(*MiddlewareManifest)(nil),              // 10: openshell.middleware.v1.MiddlewareManifest
+	(*MiddlewareBinding)(nil),               // 11: openshell.middleware.v1.MiddlewareBinding
+	(*ValidateConfigRequest)(nil),           // 12: openshell.middleware.v1.ValidateConfigRequest
+	(*ValidateConfigResponse)(nil),          // 13: openshell.middleware.v1.ValidateConfigResponse
+	(*HttpRequestHookEvent)(nil),            // 14: openshell.middleware.v1.HttpRequestHookEvent
+	(*HttpResponseHookEvent)(nil),           // 15: openshell.middleware.v1.HttpResponseHookEvent
+	(*HttpRequestHookResult)(nil),           // 16: openshell.middleware.v1.HttpRequestHookResult
+	(*HttpResponseHookResult)(nil),          // 17: openshell.middleware.v1.HttpResponseHookResult
+	(*HttpBodyModeUnavailable)(nil),         // 18: openshell.middleware.v1.HttpBodyModeUnavailable
+	(*HttpRequestHookPreflight)(nil),        // 19: openshell.middleware.v1.HttpRequestHookPreflight
+	(*HttpResponseHookPreflight)(nil),       // 20: openshell.middleware.v1.HttpResponseHookPreflight
+	(*HttpRequestPreflightHead)(nil),        // 21: openshell.middleware.v1.HttpRequestPreflightHead
+	(*HttpResponsePreflightHead)(nil),       // 22: openshell.middleware.v1.HttpResponsePreflightHead
+	(*HttpBodyLimits)(nil),                  // 23: openshell.middleware.v1.HttpBodyLimits
+	(*HttpPreflightResult)(nil),             // 24: openshell.middleware.v1.HttpPreflightResult
+	(*HttpContinue)(nil),                    // 25: openshell.middleware.v1.HttpContinue
+	(*HttpInspect)(nil),                     // 26: openshell.middleware.v1.HttpInspect
+	(*HttpWholeBodyMode)(nil),               // 27: openshell.middleware.v1.HttpWholeBodyMode
+	(*HttpDuplexMode)(nil),                  // 28: openshell.middleware.v1.HttpDuplexMode
+	(*HttpBegin)(nil),                       // 29: openshell.middleware.v1.HttpBegin
+	(*HttpWholeBody)(nil),                   // 30: openshell.middleware.v1.HttpWholeBody
+	(*HttpWholeBodyResult)(nil),             // 31: openshell.middleware.v1.HttpWholeBodyResult
+	(*HttpUnchanged)(nil),                   // 32: openshell.middleware.v1.HttpUnchanged
+	(*HttpInputChunk)(nil),                  // 33: openshell.middleware.v1.HttpInputChunk
+	(*HttpInputEnd)(nil),                    // 34: openshell.middleware.v1.HttpInputEnd
+	(*HttpOutputStart)(nil),                 // 35: openshell.middleware.v1.HttpOutputStart
+	(*HttpOutputChunk)(nil),                 // 36: openshell.middleware.v1.HttpOutputChunk
+	(*HttpFinish)(nil),                      // 37: openshell.middleware.v1.HttpFinish
+	(*HttpDenial)(nil),                      // 38: openshell.middleware.v1.HttpDenial
+	(*MiddlewareDiagnostics)(nil),           // 39: openshell.middleware.v1.MiddlewareDiagnostics
+	(*HttpRequestEvaluation)(nil),           // 40: openshell.middleware.v1.HttpRequestEvaluation
+	(*HttpHeader)(nil),                      // 41: openshell.middleware.v1.HttpHeader
+	(*HttpResponseEvent)(nil),               // 42: openshell.middleware.v1.HttpResponseEvent
+	(*HttpResponseEventResult)(nil),         // 43: openshell.middleware.v1.HttpResponseEventResult
+	(*HttpResponsePreflight)(nil),           // 44: openshell.middleware.v1.HttpResponsePreflight
+	(*HttpResponsePreflightResult)(nil),     // 45: openshell.middleware.v1.HttpResponsePreflightResult
+	(*HttpResponsePreflightSkip)(nil),       // 46: openshell.middleware.v1.HttpResponsePreflightSkip
+	(*HttpResponseBlockDelivery)(nil),       // 47: openshell.middleware.v1.HttpResponseBlockDelivery
+	(*HttpResponsePreflightInspect)(nil),    // 48: openshell.middleware.v1.HttpResponsePreflightInspect
+	(*HttpResponseBodyUnit)(nil),            // 49: openshell.middleware.v1.HttpResponseBodyUnit
+	(*HttpResponseBodyResult)(nil),          // 50: openshell.middleware.v1.HttpResponseBodyResult
+	(*HttpResponseBodyPassThrough)(nil),     // 51: openshell.middleware.v1.HttpResponseBodyPassThrough
+	(*HttpResponseBodySkipRemaining)(nil),   // 52: openshell.middleware.v1.HttpResponseBodySkipRemaining
+	(*HttpResponseBodyTransform)(nil),       // 53: openshell.middleware.v1.HttpResponseBodyTransform
+	(*HttpResponseTrailers)(nil),            // 54: openshell.middleware.v1.HttpResponseTrailers
+	(*HttpResponseTrailersResult)(nil),      // 55: openshell.middleware.v1.HttpResponseTrailersResult
+	(*MiddlewareSessionEnd)(nil),            // 56: openshell.middleware.v1.MiddlewareSessionEnd
+	(*MiddlewareSessionProtocolError)(nil),  // 57: openshell.middleware.v1.MiddlewareSessionProtocolError
+	(*WebSocketProtocolError)(nil),          // 58: openshell.middleware.v1.WebSocketProtocolError
+	(*MiddlewareExchangeProtocolError)(nil), // 59: openshell.middleware.v1.MiddlewareExchangeProtocolError
+	(*WebSocketSessionEvent)(nil),           // 60: openshell.middleware.v1.WebSocketSessionEvent
+	(*WebSocketPreflight)(nil),              // 61: openshell.middleware.v1.WebSocketPreflight
+	(*WebSocketSessionStart)(nil),           // 62: openshell.middleware.v1.WebSocketSessionStart
+	(*WebSocketMessage)(nil),                // 63: openshell.middleware.v1.WebSocketMessage
+	(*WebSocketPreflightDecision)(nil),      // 64: openshell.middleware.v1.WebSocketPreflightDecision
+	(*WebSocketMessageResult)(nil),          // 65: openshell.middleware.v1.WebSocketMessageResult
+	(*WebSocketSessionEventResult)(nil),     // 66: openshell.middleware.v1.WebSocketSessionEventResult
+	(*RequestContext)(nil),                  // 67: openshell.middleware.v1.RequestContext
+	(*HttpRequestTarget)(nil),               // 68: openshell.middleware.v1.HttpRequestTarget
+	(*Process)(nil),                         // 69: openshell.middleware.v1.Process
+	(*Finding)(nil),                         // 70: openshell.middleware.v1.Finding
+	(*WriteHeader)(nil),                     // 71: openshell.middleware.v1.WriteHeader
+	(*RemoveHeader)(nil),                    // 72: openshell.middleware.v1.RemoveHeader
+	(*HeaderMutation)(nil),                  // 73: openshell.middleware.v1.HeaderMutation
+	(*HttpRequestResult)(nil),               // 74: openshell.middleware.v1.HttpRequestResult
+	nil,                                     // 75: openshell.middleware.v1.MiddlewareDiagnostics.MetadataEntry
+	nil,                                     // 76: openshell.middleware.v1.HttpResponsePreflightResult.MetadataEntry
+	nil,                                     // 77: openshell.middleware.v1.HttpResponseBodyResult.MetadataEntry
+	nil,                                     // 78: openshell.middleware.v1.HttpResponseTrailersResult.MetadataEntry
+	nil,                                     // 79: openshell.middleware.v1.WebSocketPreflightDecision.MetadataEntry
+	nil,                                     // 80: openshell.middleware.v1.WebSocketMessageResult.MetadataEntry
+	nil,                                     // 81: openshell.middleware.v1.HttpRequestResult.MetadataEntry
+	(*extensionv1.PeerMetadata)(nil),        // 82: openshell.extension.v1.PeerMetadata
+	(*durationpb.Duration)(nil),             // 83: google.protobuf.Duration
+	(*structpb.Struct)(nil),                 // 84: google.protobuf.Struct
 }
 var file_supervisor_middleware_proto_depIdxs = []int32{
-	53, // 0: openshell.middleware.v1.MiddlewareDescribeRequest.gateway:type_name -> openshell.extension.v1.PeerMetadata
-	9,  // 1: openshell.middleware.v1.MiddlewareManifest.bindings:type_name -> openshell.middleware.v1.MiddlewareBinding
-	53, // 2: openshell.middleware.v1.MiddlewareManifest.extension:type_name -> openshell.extension.v1.PeerMetadata
-	2,  // 3: openshell.middleware.v1.MiddlewareBinding.operation:type_name -> openshell.middleware.v1.SupervisorMiddlewareOperation
-	3,  // 4: openshell.middleware.v1.MiddlewareBinding.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
-	54, // 5: openshell.middleware.v1.MiddlewareBinding.request_timeout:type_name -> google.protobuf.Duration
-	55, // 6: openshell.middleware.v1.ValidateConfigRequest.config:type_name -> google.protobuf.Struct
-	3,  // 7: openshell.middleware.v1.HttpRequestEvaluation.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
-	39, // 8: openshell.middleware.v1.HttpRequestEvaluation.context:type_name -> openshell.middleware.v1.RequestContext
-	55, // 9: openshell.middleware.v1.HttpRequestEvaluation.config:type_name -> google.protobuf.Struct
-	40, // 10: openshell.middleware.v1.HttpRequestEvaluation.target:type_name -> openshell.middleware.v1.HttpRequestTarget
-	13, // 11: openshell.middleware.v1.HttpRequestEvaluation.headers:type_name -> openshell.middleware.v1.HttpHeader
-	16, // 12: openshell.middleware.v1.HttpResponseEvent.preflight:type_name -> openshell.middleware.v1.HttpResponsePreflight
-	21, // 13: openshell.middleware.v1.HttpResponseEvent.body:type_name -> openshell.middleware.v1.HttpResponseBodyUnit
-	26, // 14: openshell.middleware.v1.HttpResponseEvent.trailers:type_name -> openshell.middleware.v1.HttpResponseTrailers
-	28, // 15: openshell.middleware.v1.HttpResponseEvent.session_end:type_name -> openshell.middleware.v1.MiddlewareSessionEnd
-	17, // 16: openshell.middleware.v1.HttpResponseEventResult.preflight_result:type_name -> openshell.middleware.v1.HttpResponsePreflightResult
-	22, // 17: openshell.middleware.v1.HttpResponseEventResult.body_result:type_name -> openshell.middleware.v1.HttpResponseBodyResult
-	27, // 18: openshell.middleware.v1.HttpResponseEventResult.trailers_result:type_name -> openshell.middleware.v1.HttpResponseTrailersResult
-	39, // 19: openshell.middleware.v1.HttpResponsePreflight.context:type_name -> openshell.middleware.v1.RequestContext
-	40, // 20: openshell.middleware.v1.HttpResponsePreflight.target:type_name -> openshell.middleware.v1.HttpRequestTarget
-	13, // 21: openshell.middleware.v1.HttpResponsePreflight.headers:type_name -> openshell.middleware.v1.HttpHeader
-	55, // 22: openshell.middleware.v1.HttpResponsePreflight.config:type_name -> google.protobuf.Struct
-	0,  // 23: openshell.middleware.v1.HttpResponsePreflight.permitted_body_modes:type_name -> openshell.middleware.v1.HttpResponseBodyMode
-	18, // 24: openshell.middleware.v1.HttpResponsePreflightResult.skip:type_name -> openshell.middleware.v1.HttpResponsePreflightSkip
-	20, // 25: openshell.middleware.v1.HttpResponsePreflightResult.inspect:type_name -> openshell.middleware.v1.HttpResponsePreflightInspect
-	19, // 26: openshell.middleware.v1.HttpResponsePreflightResult.block_delivery:type_name -> openshell.middleware.v1.HttpResponseBlockDelivery
-	42, // 27: openshell.middleware.v1.HttpResponsePreflightResult.findings:type_name -> openshell.middleware.v1.Finding
-	47, // 28: openshell.middleware.v1.HttpResponsePreflightResult.metadata:type_name -> openshell.middleware.v1.HttpResponsePreflightResult.MetadataEntry
-	0,  // 29: openshell.middleware.v1.HttpResponsePreflightInspect.body_mode:type_name -> openshell.middleware.v1.HttpResponseBodyMode
-	45, // 30: openshell.middleware.v1.HttpResponsePreflightInspect.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
-	23, // 31: openshell.middleware.v1.HttpResponseBodyResult.pass_through:type_name -> openshell.middleware.v1.HttpResponseBodyPassThrough
-	25, // 32: openshell.middleware.v1.HttpResponseBodyResult.transform:type_name -> openshell.middleware.v1.HttpResponseBodyTransform
-	19, // 33: openshell.middleware.v1.HttpResponseBodyResult.block_delivery:type_name -> openshell.middleware.v1.HttpResponseBlockDelivery
-	24, // 34: openshell.middleware.v1.HttpResponseBodyResult.skip_remaining:type_name -> openshell.middleware.v1.HttpResponseBodySkipRemaining
-	42, // 35: openshell.middleware.v1.HttpResponseBodyResult.findings:type_name -> openshell.middleware.v1.Finding
-	48, // 36: openshell.middleware.v1.HttpResponseBodyResult.metadata:type_name -> openshell.middleware.v1.HttpResponseBodyResult.MetadataEntry
-	23, // 37: openshell.middleware.v1.HttpResponseBodySkipRemaining.pass_through:type_name -> openshell.middleware.v1.HttpResponseBodyPassThrough
-	25, // 38: openshell.middleware.v1.HttpResponseBodySkipRemaining.transform:type_name -> openshell.middleware.v1.HttpResponseBodyTransform
-	13, // 39: openshell.middleware.v1.HttpResponseTrailers.headers:type_name -> openshell.middleware.v1.HttpHeader
-	45, // 40: openshell.middleware.v1.HttpResponseTrailersResult.trailer_mutations:type_name -> openshell.middleware.v1.HeaderMutation
-	42, // 41: openshell.middleware.v1.HttpResponseTrailersResult.findings:type_name -> openshell.middleware.v1.Finding
-	49, // 42: openshell.middleware.v1.HttpResponseTrailersResult.metadata:type_name -> openshell.middleware.v1.HttpResponseTrailersResult.MetadataEntry
-	1,  // 43: openshell.middleware.v1.MiddlewareSessionEnd.reason:type_name -> openshell.middleware.v1.MiddlewareSessionEndReason
-	29, // 44: openshell.middleware.v1.MiddlewareSessionEnd.protocol_error:type_name -> openshell.middleware.v1.MiddlewareSessionProtocolError
-	30, // 45: openshell.middleware.v1.MiddlewareSessionProtocolError.web_socket:type_name -> openshell.middleware.v1.WebSocketProtocolError
-	31, // 46: openshell.middleware.v1.MiddlewareSessionProtocolError.middleware_exchange:type_name -> openshell.middleware.v1.MiddlewareExchangeProtocolError
-	33, // 47: openshell.middleware.v1.WebSocketSessionEvent.preflight:type_name -> openshell.middleware.v1.WebSocketPreflight
-	34, // 48: openshell.middleware.v1.WebSocketSessionEvent.session_start:type_name -> openshell.middleware.v1.WebSocketSessionStart
-	35, // 49: openshell.middleware.v1.WebSocketSessionEvent.message:type_name -> openshell.middleware.v1.WebSocketMessage
-	28, // 50: openshell.middleware.v1.WebSocketSessionEvent.session_end:type_name -> openshell.middleware.v1.MiddlewareSessionEnd
-	3,  // 51: openshell.middleware.v1.WebSocketPreflight.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
-	39, // 52: openshell.middleware.v1.WebSocketPreflight.context:type_name -> openshell.middleware.v1.RequestContext
-	40, // 53: openshell.middleware.v1.WebSocketPreflight.target:type_name -> openshell.middleware.v1.HttpRequestTarget
-	55, // 54: openshell.middleware.v1.WebSocketPreflight.config:type_name -> google.protobuf.Struct
-	4,  // 55: openshell.middleware.v1.WebSocketPreflightDecision.action:type_name -> openshell.middleware.v1.WebSocketPreflightAction
-	42, // 56: openshell.middleware.v1.WebSocketPreflightDecision.findings:type_name -> openshell.middleware.v1.Finding
-	50, // 57: openshell.middleware.v1.WebSocketPreflightDecision.metadata:type_name -> openshell.middleware.v1.WebSocketPreflightDecision.MetadataEntry
-	5,  // 58: openshell.middleware.v1.WebSocketMessageResult.decision:type_name -> openshell.middleware.v1.Decision
-	42, // 59: openshell.middleware.v1.WebSocketMessageResult.findings:type_name -> openshell.middleware.v1.Finding
-	51, // 60: openshell.middleware.v1.WebSocketMessageResult.metadata:type_name -> openshell.middleware.v1.WebSocketMessageResult.MetadataEntry
-	36, // 61: openshell.middleware.v1.WebSocketSessionEventResult.preflight_decision:type_name -> openshell.middleware.v1.WebSocketPreflightDecision
-	37, // 62: openshell.middleware.v1.WebSocketSessionEventResult.message_result:type_name -> openshell.middleware.v1.WebSocketMessageResult
-	41, // 63: openshell.middleware.v1.RequestContext.originating_process:type_name -> openshell.middleware.v1.Process
-	6,  // 64: openshell.middleware.v1.WriteHeader.on_existing:type_name -> openshell.middleware.v1.ExistingHeaderAction
-	43, // 65: openshell.middleware.v1.HeaderMutation.write:type_name -> openshell.middleware.v1.WriteHeader
-	44, // 66: openshell.middleware.v1.HeaderMutation.remove:type_name -> openshell.middleware.v1.RemoveHeader
-	5,  // 67: openshell.middleware.v1.HttpRequestResult.decision:type_name -> openshell.middleware.v1.Decision
-	45, // 68: openshell.middleware.v1.HttpRequestResult.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
-	42, // 69: openshell.middleware.v1.HttpRequestResult.findings:type_name -> openshell.middleware.v1.Finding
-	52, // 70: openshell.middleware.v1.HttpRequestResult.metadata:type_name -> openshell.middleware.v1.HttpRequestResult.MetadataEntry
-	7,  // 71: openshell.middleware.v1.SupervisorMiddleware.Describe:input_type -> openshell.middleware.v1.MiddlewareDescribeRequest
-	10, // 72: openshell.middleware.v1.SupervisorMiddleware.ValidateConfig:input_type -> openshell.middleware.v1.ValidateConfigRequest
-	12, // 73: openshell.middleware.v1.SupervisorMiddleware.EvaluateHttpRequest:input_type -> openshell.middleware.v1.HttpRequestEvaluation
-	32, // 74: openshell.middleware.v1.SupervisorMiddleware.EvaluateWebSocketSession:input_type -> openshell.middleware.v1.WebSocketSessionEvent
-	14, // 75: openshell.middleware.v1.HttpResponsePreReturn.Evaluate:input_type -> openshell.middleware.v1.HttpResponseEvent
-	8,  // 76: openshell.middleware.v1.SupervisorMiddleware.Describe:output_type -> openshell.middleware.v1.MiddlewareManifest
-	11, // 77: openshell.middleware.v1.SupervisorMiddleware.ValidateConfig:output_type -> openshell.middleware.v1.ValidateConfigResponse
-	46, // 78: openshell.middleware.v1.SupervisorMiddleware.EvaluateHttpRequest:output_type -> openshell.middleware.v1.HttpRequestResult
-	38, // 79: openshell.middleware.v1.SupervisorMiddleware.EvaluateWebSocketSession:output_type -> openshell.middleware.v1.WebSocketSessionEventResult
-	15, // 80: openshell.middleware.v1.HttpResponsePreReturn.Evaluate:output_type -> openshell.middleware.v1.HttpResponseEventResult
-	76, // [76:81] is the sub-list for method output_type
-	71, // [71:76] is the sub-list for method input_type
-	71, // [71:71] is the sub-list for extension type_name
-	71, // [71:71] is the sub-list for extension extendee
-	0,  // [0:71] is the sub-list for field type_name
+	82,  // 0: openshell.middleware.v1.MiddlewareDescribeRequest.gateway:type_name -> openshell.extension.v1.PeerMetadata
+	11,  // 1: openshell.middleware.v1.MiddlewareManifest.bindings:type_name -> openshell.middleware.v1.MiddlewareBinding
+	82,  // 2: openshell.middleware.v1.MiddlewareManifest.extension:type_name -> openshell.extension.v1.PeerMetadata
+	4,   // 3: openshell.middleware.v1.MiddlewareBinding.operation:type_name -> openshell.middleware.v1.SupervisorMiddlewareOperation
+	5,   // 4: openshell.middleware.v1.MiddlewareBinding.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
+	83,  // 5: openshell.middleware.v1.MiddlewareBinding.request_timeout:type_name -> google.protobuf.Duration
+	84,  // 6: openshell.middleware.v1.ValidateConfigRequest.config:type_name -> google.protobuf.Struct
+	19,  // 7: openshell.middleware.v1.HttpRequestHookEvent.preflight:type_name -> openshell.middleware.v1.HttpRequestHookPreflight
+	29,  // 8: openshell.middleware.v1.HttpRequestHookEvent.begin:type_name -> openshell.middleware.v1.HttpBegin
+	30,  // 9: openshell.middleware.v1.HttpRequestHookEvent.whole_body:type_name -> openshell.middleware.v1.HttpWholeBody
+	33,  // 10: openshell.middleware.v1.HttpRequestHookEvent.input_chunk:type_name -> openshell.middleware.v1.HttpInputChunk
+	34,  // 11: openshell.middleware.v1.HttpRequestHookEvent.input_end:type_name -> openshell.middleware.v1.HttpInputEnd
+	56,  // 12: openshell.middleware.v1.HttpRequestHookEvent.session_end:type_name -> openshell.middleware.v1.MiddlewareSessionEnd
+	20,  // 13: openshell.middleware.v1.HttpResponseHookEvent.preflight:type_name -> openshell.middleware.v1.HttpResponseHookPreflight
+	29,  // 14: openshell.middleware.v1.HttpResponseHookEvent.begin:type_name -> openshell.middleware.v1.HttpBegin
+	30,  // 15: openshell.middleware.v1.HttpResponseHookEvent.whole_body:type_name -> openshell.middleware.v1.HttpWholeBody
+	33,  // 16: openshell.middleware.v1.HttpResponseHookEvent.input_chunk:type_name -> openshell.middleware.v1.HttpInputChunk
+	34,  // 17: openshell.middleware.v1.HttpResponseHookEvent.input_end:type_name -> openshell.middleware.v1.HttpInputEnd
+	56,  // 18: openshell.middleware.v1.HttpResponseHookEvent.session_end:type_name -> openshell.middleware.v1.MiddlewareSessionEnd
+	24,  // 19: openshell.middleware.v1.HttpRequestHookResult.preflight_result:type_name -> openshell.middleware.v1.HttpPreflightResult
+	31,  // 20: openshell.middleware.v1.HttpRequestHookResult.whole_body_result:type_name -> openshell.middleware.v1.HttpWholeBodyResult
+	35,  // 21: openshell.middleware.v1.HttpRequestHookResult.output_start:type_name -> openshell.middleware.v1.HttpOutputStart
+	36,  // 22: openshell.middleware.v1.HttpRequestHookResult.output_chunk:type_name -> openshell.middleware.v1.HttpOutputChunk
+	37,  // 23: openshell.middleware.v1.HttpRequestHookResult.finish:type_name -> openshell.middleware.v1.HttpFinish
+	38,  // 24: openshell.middleware.v1.HttpRequestHookResult.deny:type_name -> openshell.middleware.v1.HttpDenial
+	24,  // 25: openshell.middleware.v1.HttpResponseHookResult.preflight_result:type_name -> openshell.middleware.v1.HttpPreflightResult
+	31,  // 26: openshell.middleware.v1.HttpResponseHookResult.whole_body_result:type_name -> openshell.middleware.v1.HttpWholeBodyResult
+	35,  // 27: openshell.middleware.v1.HttpResponseHookResult.output_start:type_name -> openshell.middleware.v1.HttpOutputStart
+	36,  // 28: openshell.middleware.v1.HttpResponseHookResult.output_chunk:type_name -> openshell.middleware.v1.HttpOutputChunk
+	37,  // 29: openshell.middleware.v1.HttpResponseHookResult.finish:type_name -> openshell.middleware.v1.HttpFinish
+	38,  // 30: openshell.middleware.v1.HttpResponseHookResult.block_delivery:type_name -> openshell.middleware.v1.HttpDenial
+	0,   // 31: openshell.middleware.v1.HttpBodyModeUnavailable.mode:type_name -> openshell.middleware.v1.HttpBodyMode
+	1,   // 32: openshell.middleware.v1.HttpBodyModeUnavailable.reason:type_name -> openshell.middleware.v1.HttpBodyUnavailableReason
+	21,  // 33: openshell.middleware.v1.HttpRequestHookPreflight.request:type_name -> openshell.middleware.v1.HttpRequestPreflightHead
+	5,   // 34: openshell.middleware.v1.HttpRequestHookPreflight.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
+	67,  // 35: openshell.middleware.v1.HttpRequestHookPreflight.context:type_name -> openshell.middleware.v1.RequestContext
+	84,  // 36: openshell.middleware.v1.HttpRequestHookPreflight.config:type_name -> google.protobuf.Struct
+	0,   // 37: openshell.middleware.v1.HttpRequestHookPreflight.permitted_body_modes:type_name -> openshell.middleware.v1.HttpBodyMode
+	18,  // 38: openshell.middleware.v1.HttpRequestHookPreflight.unavailable_body_modes:type_name -> openshell.middleware.v1.HttpBodyModeUnavailable
+	23,  // 39: openshell.middleware.v1.HttpRequestHookPreflight.limits:type_name -> openshell.middleware.v1.HttpBodyLimits
+	22,  // 40: openshell.middleware.v1.HttpResponseHookPreflight.response:type_name -> openshell.middleware.v1.HttpResponsePreflightHead
+	5,   // 41: openshell.middleware.v1.HttpResponseHookPreflight.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
+	67,  // 42: openshell.middleware.v1.HttpResponseHookPreflight.context:type_name -> openshell.middleware.v1.RequestContext
+	84,  // 43: openshell.middleware.v1.HttpResponseHookPreflight.config:type_name -> google.protobuf.Struct
+	0,   // 44: openshell.middleware.v1.HttpResponseHookPreflight.permitted_body_modes:type_name -> openshell.middleware.v1.HttpBodyMode
+	18,  // 45: openshell.middleware.v1.HttpResponseHookPreflight.unavailable_body_modes:type_name -> openshell.middleware.v1.HttpBodyModeUnavailable
+	23,  // 46: openshell.middleware.v1.HttpResponseHookPreflight.limits:type_name -> openshell.middleware.v1.HttpBodyLimits
+	68,  // 47: openshell.middleware.v1.HttpRequestPreflightHead.target:type_name -> openshell.middleware.v1.HttpRequestTarget
+	41,  // 48: openshell.middleware.v1.HttpRequestPreflightHead.headers:type_name -> openshell.middleware.v1.HttpHeader
+	68,  // 49: openshell.middleware.v1.HttpResponsePreflightHead.target:type_name -> openshell.middleware.v1.HttpRequestTarget
+	41,  // 50: openshell.middleware.v1.HttpResponsePreflightHead.headers:type_name -> openshell.middleware.v1.HttpHeader
+	41,  // 51: openshell.middleware.v1.HttpResponsePreflightHead.request_headers:type_name -> openshell.middleware.v1.HttpHeader
+	83,  // 52: openshell.middleware.v1.HttpBodyLimits.idle_timeout:type_name -> google.protobuf.Duration
+	25,  // 53: openshell.middleware.v1.HttpPreflightResult.continue_without_body:type_name -> openshell.middleware.v1.HttpContinue
+	26,  // 54: openshell.middleware.v1.HttpPreflightResult.inspect:type_name -> openshell.middleware.v1.HttpInspect
+	73,  // 55: openshell.middleware.v1.HttpPreflightResult.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	39,  // 56: openshell.middleware.v1.HttpPreflightResult.diagnostics:type_name -> openshell.middleware.v1.MiddlewareDiagnostics
+	27,  // 57: openshell.middleware.v1.HttpInspect.whole_body:type_name -> openshell.middleware.v1.HttpWholeBodyMode
+	28,  // 58: openshell.middleware.v1.HttpInspect.duplex:type_name -> openshell.middleware.v1.HttpDuplexMode
+	41,  // 59: openshell.middleware.v1.HttpBegin.headers:type_name -> openshell.middleware.v1.HttpHeader
+	41,  // 60: openshell.middleware.v1.HttpWholeBody.trailers:type_name -> openshell.middleware.v1.HttpHeader
+	32,  // 61: openshell.middleware.v1.HttpWholeBodyResult.unchanged:type_name -> openshell.middleware.v1.HttpUnchanged
+	73,  // 62: openshell.middleware.v1.HttpWholeBodyResult.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	73,  // 63: openshell.middleware.v1.HttpWholeBodyResult.trailer_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	39,  // 64: openshell.middleware.v1.HttpWholeBodyResult.diagnostics:type_name -> openshell.middleware.v1.MiddlewareDiagnostics
+	41,  // 65: openshell.middleware.v1.HttpInputEnd.trailers:type_name -> openshell.middleware.v1.HttpHeader
+	73,  // 66: openshell.middleware.v1.HttpOutputStart.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	73,  // 67: openshell.middleware.v1.HttpFinish.trailer_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	39,  // 68: openshell.middleware.v1.HttpFinish.diagnostics:type_name -> openshell.middleware.v1.MiddlewareDiagnostics
+	39,  // 69: openshell.middleware.v1.HttpDenial.diagnostics:type_name -> openshell.middleware.v1.MiddlewareDiagnostics
+	70,  // 70: openshell.middleware.v1.MiddlewareDiagnostics.findings:type_name -> openshell.middleware.v1.Finding
+	75,  // 71: openshell.middleware.v1.MiddlewareDiagnostics.metadata:type_name -> openshell.middleware.v1.MiddlewareDiagnostics.MetadataEntry
+	5,   // 72: openshell.middleware.v1.HttpRequestEvaluation.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
+	67,  // 73: openshell.middleware.v1.HttpRequestEvaluation.context:type_name -> openshell.middleware.v1.RequestContext
+	84,  // 74: openshell.middleware.v1.HttpRequestEvaluation.config:type_name -> google.protobuf.Struct
+	68,  // 75: openshell.middleware.v1.HttpRequestEvaluation.target:type_name -> openshell.middleware.v1.HttpRequestTarget
+	41,  // 76: openshell.middleware.v1.HttpRequestEvaluation.headers:type_name -> openshell.middleware.v1.HttpHeader
+	44,  // 77: openshell.middleware.v1.HttpResponseEvent.preflight:type_name -> openshell.middleware.v1.HttpResponsePreflight
+	49,  // 78: openshell.middleware.v1.HttpResponseEvent.body:type_name -> openshell.middleware.v1.HttpResponseBodyUnit
+	54,  // 79: openshell.middleware.v1.HttpResponseEvent.trailers:type_name -> openshell.middleware.v1.HttpResponseTrailers
+	56,  // 80: openshell.middleware.v1.HttpResponseEvent.session_end:type_name -> openshell.middleware.v1.MiddlewareSessionEnd
+	45,  // 81: openshell.middleware.v1.HttpResponseEventResult.preflight_result:type_name -> openshell.middleware.v1.HttpResponsePreflightResult
+	50,  // 82: openshell.middleware.v1.HttpResponseEventResult.body_result:type_name -> openshell.middleware.v1.HttpResponseBodyResult
+	55,  // 83: openshell.middleware.v1.HttpResponseEventResult.trailers_result:type_name -> openshell.middleware.v1.HttpResponseTrailersResult
+	67,  // 84: openshell.middleware.v1.HttpResponsePreflight.context:type_name -> openshell.middleware.v1.RequestContext
+	68,  // 85: openshell.middleware.v1.HttpResponsePreflight.target:type_name -> openshell.middleware.v1.HttpRequestTarget
+	41,  // 86: openshell.middleware.v1.HttpResponsePreflight.headers:type_name -> openshell.middleware.v1.HttpHeader
+	84,  // 87: openshell.middleware.v1.HttpResponsePreflight.config:type_name -> google.protobuf.Struct
+	2,   // 88: openshell.middleware.v1.HttpResponsePreflight.permitted_body_modes:type_name -> openshell.middleware.v1.HttpResponseBodyMode
+	46,  // 89: openshell.middleware.v1.HttpResponsePreflightResult.skip:type_name -> openshell.middleware.v1.HttpResponsePreflightSkip
+	48,  // 90: openshell.middleware.v1.HttpResponsePreflightResult.inspect:type_name -> openshell.middleware.v1.HttpResponsePreflightInspect
+	47,  // 91: openshell.middleware.v1.HttpResponsePreflightResult.block_delivery:type_name -> openshell.middleware.v1.HttpResponseBlockDelivery
+	70,  // 92: openshell.middleware.v1.HttpResponsePreflightResult.findings:type_name -> openshell.middleware.v1.Finding
+	76,  // 93: openshell.middleware.v1.HttpResponsePreflightResult.metadata:type_name -> openshell.middleware.v1.HttpResponsePreflightResult.MetadataEntry
+	2,   // 94: openshell.middleware.v1.HttpResponsePreflightInspect.body_mode:type_name -> openshell.middleware.v1.HttpResponseBodyMode
+	73,  // 95: openshell.middleware.v1.HttpResponsePreflightInspect.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	51,  // 96: openshell.middleware.v1.HttpResponseBodyResult.pass_through:type_name -> openshell.middleware.v1.HttpResponseBodyPassThrough
+	53,  // 97: openshell.middleware.v1.HttpResponseBodyResult.transform:type_name -> openshell.middleware.v1.HttpResponseBodyTransform
+	47,  // 98: openshell.middleware.v1.HttpResponseBodyResult.block_delivery:type_name -> openshell.middleware.v1.HttpResponseBlockDelivery
+	52,  // 99: openshell.middleware.v1.HttpResponseBodyResult.skip_remaining:type_name -> openshell.middleware.v1.HttpResponseBodySkipRemaining
+	70,  // 100: openshell.middleware.v1.HttpResponseBodyResult.findings:type_name -> openshell.middleware.v1.Finding
+	77,  // 101: openshell.middleware.v1.HttpResponseBodyResult.metadata:type_name -> openshell.middleware.v1.HttpResponseBodyResult.MetadataEntry
+	51,  // 102: openshell.middleware.v1.HttpResponseBodySkipRemaining.pass_through:type_name -> openshell.middleware.v1.HttpResponseBodyPassThrough
+	53,  // 103: openshell.middleware.v1.HttpResponseBodySkipRemaining.transform:type_name -> openshell.middleware.v1.HttpResponseBodyTransform
+	41,  // 104: openshell.middleware.v1.HttpResponseTrailers.headers:type_name -> openshell.middleware.v1.HttpHeader
+	73,  // 105: openshell.middleware.v1.HttpResponseTrailersResult.trailer_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	70,  // 106: openshell.middleware.v1.HttpResponseTrailersResult.findings:type_name -> openshell.middleware.v1.Finding
+	78,  // 107: openshell.middleware.v1.HttpResponseTrailersResult.metadata:type_name -> openshell.middleware.v1.HttpResponseTrailersResult.MetadataEntry
+	3,   // 108: openshell.middleware.v1.MiddlewareSessionEnd.reason:type_name -> openshell.middleware.v1.MiddlewareSessionEndReason
+	57,  // 109: openshell.middleware.v1.MiddlewareSessionEnd.protocol_error:type_name -> openshell.middleware.v1.MiddlewareSessionProtocolError
+	58,  // 110: openshell.middleware.v1.MiddlewareSessionProtocolError.web_socket:type_name -> openshell.middleware.v1.WebSocketProtocolError
+	59,  // 111: openshell.middleware.v1.MiddlewareSessionProtocolError.middleware_exchange:type_name -> openshell.middleware.v1.MiddlewareExchangeProtocolError
+	61,  // 112: openshell.middleware.v1.WebSocketSessionEvent.preflight:type_name -> openshell.middleware.v1.WebSocketPreflight
+	62,  // 113: openshell.middleware.v1.WebSocketSessionEvent.session_start:type_name -> openshell.middleware.v1.WebSocketSessionStart
+	63,  // 114: openshell.middleware.v1.WebSocketSessionEvent.message:type_name -> openshell.middleware.v1.WebSocketMessage
+	56,  // 115: openshell.middleware.v1.WebSocketSessionEvent.session_end:type_name -> openshell.middleware.v1.MiddlewareSessionEnd
+	5,   // 116: openshell.middleware.v1.WebSocketPreflight.phase:type_name -> openshell.middleware.v1.SupervisorMiddlewarePhase
+	67,  // 117: openshell.middleware.v1.WebSocketPreflight.context:type_name -> openshell.middleware.v1.RequestContext
+	68,  // 118: openshell.middleware.v1.WebSocketPreflight.target:type_name -> openshell.middleware.v1.HttpRequestTarget
+	84,  // 119: openshell.middleware.v1.WebSocketPreflight.config:type_name -> google.protobuf.Struct
+	6,   // 120: openshell.middleware.v1.WebSocketPreflightDecision.action:type_name -> openshell.middleware.v1.WebSocketPreflightAction
+	70,  // 121: openshell.middleware.v1.WebSocketPreflightDecision.findings:type_name -> openshell.middleware.v1.Finding
+	79,  // 122: openshell.middleware.v1.WebSocketPreflightDecision.metadata:type_name -> openshell.middleware.v1.WebSocketPreflightDecision.MetadataEntry
+	7,   // 123: openshell.middleware.v1.WebSocketMessageResult.decision:type_name -> openshell.middleware.v1.Decision
+	70,  // 124: openshell.middleware.v1.WebSocketMessageResult.findings:type_name -> openshell.middleware.v1.Finding
+	80,  // 125: openshell.middleware.v1.WebSocketMessageResult.metadata:type_name -> openshell.middleware.v1.WebSocketMessageResult.MetadataEntry
+	64,  // 126: openshell.middleware.v1.WebSocketSessionEventResult.preflight_decision:type_name -> openshell.middleware.v1.WebSocketPreflightDecision
+	65,  // 127: openshell.middleware.v1.WebSocketSessionEventResult.message_result:type_name -> openshell.middleware.v1.WebSocketMessageResult
+	69,  // 128: openshell.middleware.v1.RequestContext.originating_process:type_name -> openshell.middleware.v1.Process
+	8,   // 129: openshell.middleware.v1.WriteHeader.on_existing:type_name -> openshell.middleware.v1.ExistingHeaderAction
+	71,  // 130: openshell.middleware.v1.HeaderMutation.write:type_name -> openshell.middleware.v1.WriteHeader
+	72,  // 131: openshell.middleware.v1.HeaderMutation.remove:type_name -> openshell.middleware.v1.RemoveHeader
+	7,   // 132: openshell.middleware.v1.HttpRequestResult.decision:type_name -> openshell.middleware.v1.Decision
+	73,  // 133: openshell.middleware.v1.HttpRequestResult.header_mutations:type_name -> openshell.middleware.v1.HeaderMutation
+	70,  // 134: openshell.middleware.v1.HttpRequestResult.findings:type_name -> openshell.middleware.v1.Finding
+	81,  // 135: openshell.middleware.v1.HttpRequestResult.metadata:type_name -> openshell.middleware.v1.HttpRequestResult.MetadataEntry
+	9,   // 136: openshell.middleware.v1.SupervisorMiddleware.Describe:input_type -> openshell.middleware.v1.MiddlewareDescribeRequest
+	12,  // 137: openshell.middleware.v1.SupervisorMiddleware.ValidateConfig:input_type -> openshell.middleware.v1.ValidateConfigRequest
+	40,  // 138: openshell.middleware.v1.SupervisorMiddleware.EvaluateHttpRequest:input_type -> openshell.middleware.v1.HttpRequestEvaluation
+	60,  // 139: openshell.middleware.v1.SupervisorMiddleware.EvaluateWebSocketSession:input_type -> openshell.middleware.v1.WebSocketSessionEvent
+	14,  // 140: openshell.middleware.v1.HttpHooks.EvaluateHttpRequestHook:input_type -> openshell.middleware.v1.HttpRequestHookEvent
+	15,  // 141: openshell.middleware.v1.HttpHooks.EvaluateHttpResponseHook:input_type -> openshell.middleware.v1.HttpResponseHookEvent
+	42,  // 142: openshell.middleware.v1.HttpResponsePreReturn.Evaluate:input_type -> openshell.middleware.v1.HttpResponseEvent
+	10,  // 143: openshell.middleware.v1.SupervisorMiddleware.Describe:output_type -> openshell.middleware.v1.MiddlewareManifest
+	13,  // 144: openshell.middleware.v1.SupervisorMiddleware.ValidateConfig:output_type -> openshell.middleware.v1.ValidateConfigResponse
+	74,  // 145: openshell.middleware.v1.SupervisorMiddleware.EvaluateHttpRequest:output_type -> openshell.middleware.v1.HttpRequestResult
+	66,  // 146: openshell.middleware.v1.SupervisorMiddleware.EvaluateWebSocketSession:output_type -> openshell.middleware.v1.WebSocketSessionEventResult
+	16,  // 147: openshell.middleware.v1.HttpHooks.EvaluateHttpRequestHook:output_type -> openshell.middleware.v1.HttpRequestHookResult
+	17,  // 148: openshell.middleware.v1.HttpHooks.EvaluateHttpResponseHook:output_type -> openshell.middleware.v1.HttpResponseHookResult
+	43,  // 149: openshell.middleware.v1.HttpResponsePreReturn.Evaluate:output_type -> openshell.middleware.v1.HttpResponseEventResult
+	143, // [143:150] is the sub-list for method output_type
+	136, // [136:143] is the sub-list for method input_type
+	136, // [136:136] is the sub-list for extension type_name
+	136, // [136:136] is the sub-list for extension extendee
+	0,   // [0:136] is the sub-list for field type_name
 }
 
 func init() { file_supervisor_middleware_proto_init() }
@@ -4162,61 +6704,109 @@ func file_supervisor_middleware_proto_init() {
 	if File_supervisor_middleware_proto != nil {
 		return
 	}
+	file_supervisor_middleware_proto_msgTypes[5].OneofWrappers = []any{
+		(*HttpRequestHookEvent_Preflight)(nil),
+		(*HttpRequestHookEvent_Begin)(nil),
+		(*HttpRequestHookEvent_WholeBody)(nil),
+		(*HttpRequestHookEvent_InputChunk)(nil),
+		(*HttpRequestHookEvent_InputEnd)(nil),
+		(*HttpRequestHookEvent_SessionEnd)(nil),
+	}
+	file_supervisor_middleware_proto_msgTypes[6].OneofWrappers = []any{
+		(*HttpResponseHookEvent_Preflight)(nil),
+		(*HttpResponseHookEvent_Begin)(nil),
+		(*HttpResponseHookEvent_WholeBody)(nil),
+		(*HttpResponseHookEvent_InputChunk)(nil),
+		(*HttpResponseHookEvent_InputEnd)(nil),
+		(*HttpResponseHookEvent_SessionEnd)(nil),
+	}
 	file_supervisor_middleware_proto_msgTypes[7].OneofWrappers = []any{
+		(*HttpRequestHookResult_PreflightResult)(nil),
+		(*HttpRequestHookResult_WholeBodyResult)(nil),
+		(*HttpRequestHookResult_OutputStart)(nil),
+		(*HttpRequestHookResult_OutputChunk)(nil),
+		(*HttpRequestHookResult_Finish)(nil),
+		(*HttpRequestHookResult_Deny)(nil),
+	}
+	file_supervisor_middleware_proto_msgTypes[8].OneofWrappers = []any{
+		(*HttpResponseHookResult_PreflightResult)(nil),
+		(*HttpResponseHookResult_WholeBodyResult)(nil),
+		(*HttpResponseHookResult_OutputStart)(nil),
+		(*HttpResponseHookResult_OutputChunk)(nil),
+		(*HttpResponseHookResult_Finish)(nil),
+		(*HttpResponseHookResult_BlockDelivery)(nil),
+	}
+	file_supervisor_middleware_proto_msgTypes[10].OneofWrappers = []any{}
+	file_supervisor_middleware_proto_msgTypes[11].OneofWrappers = []any{}
+	file_supervisor_middleware_proto_msgTypes[14].OneofWrappers = []any{}
+	file_supervisor_middleware_proto_msgTypes[15].OneofWrappers = []any{
+		(*HttpPreflightResult_ContinueWithoutBody)(nil),
+		(*HttpPreflightResult_Inspect)(nil),
+	}
+	file_supervisor_middleware_proto_msgTypes[17].OneofWrappers = []any{
+		(*HttpInspect_WholeBody)(nil),
+		(*HttpInspect_Duplex)(nil),
+	}
+	file_supervisor_middleware_proto_msgTypes[22].OneofWrappers = []any{
+		(*HttpWholeBodyResult_Unchanged)(nil),
+		(*HttpWholeBodyResult_Replacement)(nil),
+	}
+	file_supervisor_middleware_proto_msgTypes[26].OneofWrappers = []any{}
+	file_supervisor_middleware_proto_msgTypes[33].OneofWrappers = []any{
 		(*HttpResponseEvent_Preflight)(nil),
 		(*HttpResponseEvent_Body)(nil),
 		(*HttpResponseEvent_Trailers)(nil),
 		(*HttpResponseEvent_SessionEnd)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[8].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[34].OneofWrappers = []any{
 		(*HttpResponseEventResult_PreflightResult)(nil),
 		(*HttpResponseEventResult_BodyResult)(nil),
 		(*HttpResponseEventResult_TrailersResult)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[10].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[36].OneofWrappers = []any{
 		(*HttpResponsePreflightResult_Skip)(nil),
 		(*HttpResponsePreflightResult_Inspect)(nil),
 		(*HttpResponsePreflightResult_BlockDelivery)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[14].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[40].OneofWrappers = []any{
 		(*HttpResponseBodyUnit_Data)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[15].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[41].OneofWrappers = []any{
 		(*HttpResponseBodyResult_PassThrough)(nil),
 		(*HttpResponseBodyResult_Transform)(nil),
 		(*HttpResponseBodyResult_BlockDelivery)(nil),
 		(*HttpResponseBodyResult_SkipRemaining)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[17].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[43].OneofWrappers = []any{
 		(*HttpResponseBodySkipRemaining_PassThrough)(nil),
 		(*HttpResponseBodySkipRemaining_Transform)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[18].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[44].OneofWrappers = []any{
 		(*HttpResponseBodyTransform_Data)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[22].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[48].OneofWrappers = []any{
 		(*MiddlewareSessionProtocolError_WebSocket)(nil),
 		(*MiddlewareSessionProtocolError_MiddlewareExchange)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[25].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[51].OneofWrappers = []any{
 		(*WebSocketSessionEvent_Preflight)(nil),
 		(*WebSocketSessionEvent_SessionStart)(nil),
 		(*WebSocketSessionEvent_Message)(nil),
 		(*WebSocketSessionEvent_SessionEnd)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[28].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[54].OneofWrappers = []any{
 		(*WebSocketMessage_Text)(nil),
 		(*WebSocketMessage_Binary)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[30].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[56].OneofWrappers = []any{
 		(*WebSocketMessageResult_Text)(nil),
 		(*WebSocketMessageResult_Binary)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[31].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[57].OneofWrappers = []any{
 		(*WebSocketSessionEventResult_PreflightDecision)(nil),
 		(*WebSocketSessionEventResult_MessageResult)(nil),
 	}
-	file_supervisor_middleware_proto_msgTypes[38].OneofWrappers = []any{
+	file_supervisor_middleware_proto_msgTypes[64].OneofWrappers = []any{
 		(*HeaderMutation_Write)(nil),
 		(*HeaderMutation_Remove)(nil),
 	}
@@ -4225,10 +6815,10 @@ func file_supervisor_middleware_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_supervisor_middleware_proto_rawDesc), len(file_supervisor_middleware_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   46,
+			NumEnums:      9,
+			NumMessages:   73,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_supervisor_middleware_proto_goTypes,
 		DependencyIndexes: file_supervisor_middleware_proto_depIdxs,

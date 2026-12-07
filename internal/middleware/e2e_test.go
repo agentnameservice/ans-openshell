@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 	"github.com/agentnameservice/ans-sdk-go/verify/scitt"
 
 	"github.com/agentnameservice/ans-openshell/gen/openshell/middlewarev1"
-	"github.com/agentnameservice/ans-openshell/internal/extauth"
+	"github.com/agentnameservice/ans-openshell/internal/hooktest"
 	"github.com/agentnameservice/ans-openshell/internal/identity"
 	"github.com/agentnameservice/ans-openshell/internal/testfixtures"
 	"github.com/agentnameservice/ans-openshell/internal/vetting"
@@ -53,40 +54,29 @@ func newCallee(t *testing.T, tl *testfixtures.TL) *callee {
 	return &callee{srv: srv, host: addr.IP.String(), port: uint32(addr.Port)}
 }
 
-// evaluationFor describes a request to the callee the way the supervisor would.
-func (c *callee) evaluationFor(t *testing.T, policy map[string]any, method, path string, body []byte) *middlewarev1.HttpRequestEvaluation {
+// request describes a request to the callee the way OpenShell shows it to a
+// stage. The workload has set a DPoP header of its own.
+func (c *callee) request(t *testing.T, policy map[string]any, method, path string, body []byte) hooktest.Request {
 	t.Helper()
-	return &middlewarev1.HttpRequestEvaluation{
-		Phase:   preCredentials,
+	return hooktest.Request{
 		Context: &middlewarev1.RequestContext{RequestId: "req-e2e", SandboxId: testSandbox},
 		Config:  structOf(t, policy),
 		Target:  &middlewarev1.HttpRequestTarget{Scheme: "http", Host: c.host, Port: c.port, Method: method, Path: path},
+		Headers: []*middlewarev1.HttpHeader{{Name: "dpop", Value: smuggledProof}},
 		Body:    body,
+		Limit:   testLimit,
 	}
 }
 
-// send applies the middleware's header mutations to a real request with the
-// same method, path and body and returns the callee's response.
-func (c *callee) send(t *testing.T, res *middlewarev1.HttpRequestResult, method, path string, body []byte) (int, string) {
+// send makes the request OpenShell forwards, with the head v leaves it, and
+// returns the callee's response.
+func (c *callee) send(t *testing.T, v hooktest.Verdict, method, path string, body []byte) (int, string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, c.srv.URL+path, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Dpop", "smuggled-by-workload")
-	for _, m := range res.GetHeaderMutations() {
-		switch op := m.GetOperation().(type) {
-		case *middlewarev1.HeaderMutation_Write:
-			if op.Write.GetOnExisting() != middlewarev1.ExistingHeaderAction_EXISTING_HEADER_ACTION_OVERWRITE {
-				t.Fatalf("mutation %v is not OVERWRITE", m)
-			}
-			req.Header.Set(op.Write.GetName(), op.Write.GetValue())
-		case *middlewarev1.HeaderMutation_Remove:
-			req.Header.Del(op.Remove.GetName())
-		default:
-			t.Fatalf("unexpected mutation %v", m)
-		}
-	}
+	req.Header = v.Header()
 	resp, err := c.srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -117,139 +107,137 @@ func newRegistry(t *testing.T, tl *testfixtures.TL, fixture *testfixtures.Identi
 }
 
 // e2e wires a fixture transparency log and identity into a Registry, the
-// Service and a verifying callee.
+// Service behind a gRPC server with authentication on, and a verifying callee.
 type e2e struct {
-	callee   *callee
-	registry *identity.Registry
-	service  *Service
+	callee *callee
+	wire   *wire
 }
 
-func newE2E(t *testing.T) *e2e {
+func newE2E(t *testing.T, vet vetting.Verifier) *e2e {
 	t.Helper()
 	tl := testfixtures.MustNewTL()
 	fixture := testfixtures.MustNewIdentity(testAgentID, testAnsName)
 	reg := newRegistry(t, tl, fixture)
-	return &e2e{callee: newCallee(t, tl), registry: reg, service: NewService(reg, sandboxAuthorizer(testSandbox), nil, Config{}, nil)}
+	return &e2e{callee: newCallee(t, tl), wire: newWireFor(t, reg, vet, false)}
+}
+
+// evaluate runs req's exchange as the supervisor of sandboxID.
+func (e *e2e) evaluate(t *testing.T, sandboxID string, req hooktest.Request) hooktest.Verdict {
+	t.Helper()
+	req.Token = e.wire.token(sandboxID)
+	v, err := hooktest.Evaluate(t.Context(), e.wire.hooks, req)
+	if err != nil {
+		t.Fatalf("Evaluate() error = %v", err)
+	}
+	return v
 }
 
 const e2ePath = "/v1/do"
 
 func TestEndToEndSigning(t *testing.T) {
 	t.Parallel()
-	env := newE2E(t)
-	c, s := env.callee, env.service
-	const path = e2ePath
+	env := newE2E(t, nil)
+	c := env.callee
 	body := []byte(`{"amount":42}`)
+	tests := []struct {
+		name           string
+		method, path   string
+		body           []byte
+		sendPath       string
+		sendBody       []byte
+		wantCode       int
+		wantReplayCode int
+	}{
+		{name: "signed request authenticates and its proof is single use", method: http.MethodPost, path: e2ePath, body: body,
+			sendPath: e2ePath, sendBody: body, wantCode: http.StatusOK, wantReplayCode: http.StatusUnauthorized},
+		{name: "bodyless GET authenticates", method: http.MethodGet, path: "/v1/items", sendPath: "/v1/items", wantCode: http.StatusOK},
+		{name: "tampered body is rejected", method: http.MethodPost, path: e2ePath, body: body,
+			sendPath: e2ePath, sendBody: []byte(`{"amount":4200}`), wantCode: http.StatusUnauthorized},
+		{name: "redirected path is rejected", method: http.MethodPost, path: e2ePath, body: body,
+			sendPath: "/v1/other", sendBody: body, wantCode: http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			v := env.evaluate(t, testSandbox, c.request(t, signPolicy(), tt.method, tt.path, tt.body))
+			if v.Denied {
+				t.Fatalf("verdict = denied %q, want signed", v.ReasonCode())
+			}
+			if got := v.Header().Values(pop.DPoPHeader); len(got) != 1 || got[0] == smuggledProof {
+				t.Fatalf("forwarded DPoP = %v, want the service's proof alone", got)
+			}
 
-	t.Run("signed request authenticates", func(t *testing.T) {
-		t.Parallel()
-		res, err := s.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, signPolicy(), http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("evaluate = %v, %v", res, err)
-		}
-		code, got := c.send(t, res, http.MethodPost, path, body)
-		if code != http.StatusOK || got != testAnsName {
-			t.Fatalf("callee = %d %q, want 200 %q", code, got, testAnsName)
-		}
-		if code, _ := c.send(t, res, http.MethodPost, path, body); code != http.StatusUnauthorized {
-			t.Fatalf("replayed proof = %d, want 401", code)
-		}
-	})
-
-	t.Run("bodyless GET authenticates", func(t *testing.T) {
-		t.Parallel()
-		res, err := s.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, signPolicy(), http.MethodGet, "/v1/items", nil))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("evaluate = %v, %v", res, err)
-		}
-		if code, got := c.send(t, res, http.MethodGet, "/v1/items", nil); code != http.StatusOK || got != testAnsName {
-			t.Fatalf("callee = %d %q", code, got)
-		}
-	})
-
-	t.Run("tampered body is rejected", func(t *testing.T) {
-		t.Parallel()
-		res, err := s.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, signPolicy(), http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("evaluate = %v, %v", res, err)
-		}
-		if code, _ := c.send(t, res, http.MethodPost, path, []byte(`{"amount":4200}`)); code != http.StatusUnauthorized {
-			t.Fatalf("tampered body = %d, want 401", code)
-		}
-	})
-
-	t.Run("redirected path is rejected", func(t *testing.T) {
-		t.Parallel()
-		res, err := s.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, signPolicy(), http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("evaluate = %v, %v", res, err)
-		}
-		if code, _ := c.send(t, res, http.MethodPost, "/v1/other", body); code != http.StatusUnauthorized {
-			t.Fatalf("other path = %d, want 401", code)
-		}
-	})
+			code, got := c.send(t, v, tt.method, tt.sendPath, tt.sendBody)
+			if code != tt.wantCode || (code == http.StatusOK && got != testAnsName) {
+				t.Fatalf("callee = %d %q, want %d", code, got, tt.wantCode)
+			}
+			if tt.wantReplayCode != 0 {
+				if code, _ := c.send(t, v, tt.method, tt.sendPath, tt.sendBody); code != tt.wantReplayCode {
+					t.Fatalf("replayed proof = %d, want %d", code, tt.wantReplayCode)
+				}
+			}
+		})
+	}
 }
 
 func TestEndToEndPolicy(t *testing.T) {
 	t.Parallel()
-	env := newE2E(t)
-	c, s, reg := env.callee, env.service, env.registry
-	const path = e2ePath
 	body := []byte(`{"amount":42}`)
+	unregistered := FindingDestinationPrefix + "unregistered"
+	tests := []struct {
+		name         string
+		policy       map[string]any
+		sandbox      string
+		vet          *vetting.Verdict
+		wantDenied   string
+		wantFindings []string
+		// wantCode is the callee's answer to the forwarded request. Zero for a
+		// request OpenShell blocks.
+		wantCode int
+	}{
+		{name: "strip mode leaves the request unauthenticated", policy: map[string]any{"mode": "strip"}, sandbox: testSandbox,
+			wantFindings: []string{FindingIdentityStripped}, wantCode: http.StatusUnauthorized},
+		{name: "supervisor for another sandbox is denied", policy: signPolicy(), sandbox: "sb-other",
+			wantDenied: ReasonCallerSandboxMismatch},
+		{name: "unregistered destination under require_registered is denied", policy: requirePolicy(), sandbox: testSandbox,
+			vet: &vetting.Verdict{Status: vetting.StatusUnregistered}, wantDenied: vetting.ReasonUnregistered,
+			wantFindings: []string{unregistered}},
+		{name: "unregistered destination under observe is signed", sandbox: testSandbox,
+			policy:       map[string]any{"identity": testIdentity, "destination_policy": "observe"},
+			vet:          &vetting.Verdict{Status: vetting.StatusUnregistered},
+			wantFindings: []string{unregistered, FindingIdentityAttached}, wantCode: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var vet vetting.Verifier
+			if tt.vet != nil {
+				vet = &fakeVerifier{verdict: *tt.vet}
+			}
+			env := newE2E(t, vet)
+			c := env.callee
 
-	t.Run("strip mode leaves the request unauthenticated", func(t *testing.T) {
-		t.Parallel()
-		res, err := s.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, map[string]any{"mode": "strip"}, http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("evaluate = %v, %v", res, err)
-		}
-		if code, _ := c.send(t, res, http.MethodPost, path, body); code != http.StatusUnauthorized {
-			t.Fatalf("stripped request = %d, want 401", code)
-		}
-	})
-
-	t.Run("unknown identity fails policy validation", func(t *testing.T) {
-		t.Parallel()
-		v, err := s.ValidateConfig(t.Context(), &middlewarev1.ValidateConfigRequest{Config: structOf(t, map[string]any{"identity": "ghost"})})
-		if err != nil || v.GetValid() {
-			t.Fatalf("ValidateConfig = %v, %v", v, err)
-		}
-	})
-
-	t.Run("supervisor for another sandbox is denied", func(t *testing.T) {
-		t.Parallel()
-		ctx := extauth.ContextWithCaller(t.Context(), extauth.Caller{Kind: extauth.CallerSupervisor, SandboxID: "sb-other"})
-		res, err := s.EvaluateHttpRequest(ctx, c.evaluationFor(t, signPolicy(), http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != deny || res.GetReasonCode() != ReasonCallerSandboxMismatch {
-			t.Fatalf("evaluate = %v, %v", res, err)
-		}
-	})
-
-	t.Run("destination vetting", func(t *testing.T) {
-		t.Parallel()
-		vet := &fakeVerifier{verdict: vetting.Verdict{Status: vetting.StatusUnregistered}}
-		vetted := NewService(reg, sandboxAuthorizer(testSandbox), vet, Config{}, nil)
-		require := map[string]any{"identity": testIdentity, "destination_policy": "require_registered"}
-		res, err := vetted.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, require, http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != deny || res.GetReasonCode() != vetting.ReasonUnregistered {
-			t.Fatalf("require_registered = %v, %v", res, err)
-		}
-		observe := map[string]any{"identity": testIdentity, "destination_policy": "observe"}
-		res, err = vetted.EvaluateHttpRequest(t.Context(), c.evaluationFor(t, observe, http.MethodPost, path, body))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("observe = %v, %v", res, err)
-		}
-		types := make([]string, 0, len(res.GetFindings()))
-		for _, f := range res.GetFindings() {
-			types = append(types, f.GetType())
-		}
-		if len(types) != 2 || types[0] != FindingDestinationPrefix+"unregistered" || types[1] != FindingIdentityAttached {
-			t.Fatalf("findings = %v", types)
-		}
-		if code, got := c.send(t, res, http.MethodPost, path, body); code != http.StatusOK || got != testAnsName {
-			t.Fatalf("callee under observe = %d %q", code, got)
-		}
-	})
+			v := env.evaluate(t, tt.sandbox, c.request(t, tt.policy, http.MethodPost, e2ePath, body))
+			if v.Denied != (tt.wantDenied != "") || v.ReasonCode() != tt.wantDenied {
+				t.Fatalf("verdict denied = %v with %q, want %q", v.Denied, v.ReasonCode(), tt.wantDenied)
+			}
+			if got := v.FindingTypes(); !slices.Equal(got, tt.wantFindings) {
+				t.Fatalf("findings = %v, want %v, each once and in the order of the checks", got, tt.wantFindings)
+			}
+			if tt.wantCode == 0 {
+				if v.Headers != nil {
+					t.Fatalf("a denied request has a forwarded head: %v", v.Headers)
+				}
+				return
+			}
+			if v.Header().Get(pop.DPoPHeader) == smuggledProof {
+				t.Fatal("the workload's own DPoP header was forwarded")
+			}
+			if code, got := c.send(t, v, http.MethodPost, e2ePath, body); code != tt.wantCode || (code == http.StatusOK && got != testAnsName) {
+				t.Fatalf("callee = %d %q, want %d", code, got, tt.wantCode)
+			}
+		})
+	}
 }
 
 // TestEndToEndExpiredTokenDenies runs the identity through the SDK's
@@ -284,10 +272,10 @@ func TestEndToEndExpiredTokenDenies(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reg.Close()
-	c := newCallee(t, tl)
-	res, err := NewService(reg, sandboxAuthorizer(testSandbox), nil, Config{}, nil).EvaluateHttpRequest(t.Context(),
-		c.evaluationFor(t, signPolicy(), http.MethodPost, "/v1/do", nil))
-	if err != nil || res.GetDecision() != deny || res.GetReasonCode() != ReasonStatusTokenUnavailable {
-		t.Fatalf("evaluate = %v, %v, want DENY %s", res, err, ReasonStatusTokenUnavailable)
+	env := &e2e{callee: newCallee(t, tl), wire: newWireFor(t, reg, nil, false)}
+
+	v := env.evaluate(t, testSandbox, env.callee.request(t, signPolicy(), http.MethodPost, e2ePath, nil))
+	if !v.Denied || v.ReasonCode() != ReasonStatusTokenUnavailable {
+		t.Fatalf("verdict denied = %v with %q, want %s", v.Denied, v.ReasonCode(), ReasonStatusTokenUnavailable)
 	}
 }

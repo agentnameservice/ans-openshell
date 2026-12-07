@@ -114,8 +114,14 @@ podDisruptionBudget:
   enabled: true
   minAvailable: 1
 
-# A middleware call holds up to 4 MiB of request body plus an 8 MiB gRPC message buffer, so
-# size memory for the expected number of concurrent in-flight requests.
+# A signed request holds its whole body in the middleware until the proof is minted: for a
+# moment twice the body, the gRPC message and its decoded copy. A body is at most the smaller of
+# the registration's and the service's max_payload_bytes (4 MiB by default), and OpenShell runs
+# at most 64 such requests at once for each sandbox supervisor. One busy supervisor sending
+# 4 MiB bodies can therefore hold 64 x 4 MiB x 2 = 512 MiB here. The default limit covers one
+# such supervisor with room for the process itself. Raise it for each further supervisor that is
+# busy at the same time, or lower max_payload_bytes. The same resources apply to the interceptor
+# and the hydrator, which hold no request bodies.
 resources:
   requests: {cpu: 100m, memory: 128Mi}
-  limits: {cpu: "1", memory: 512Mi}
+  limits: {cpu: "1", memory: 1Gi}

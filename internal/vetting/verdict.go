@@ -127,7 +127,7 @@ func (m Mode) String() string {
 }
 
 // Reason codes returned to OpenShell on a destination denial. They follow the
-// HttpRequestResult.reason_code grammar: lowercase ASCII, digits and
+// MiddlewareDiagnostics.reason_code grammar: lowercase ASCII, digits and
 // underscores, at most 64 bytes.
 const (
 	ReasonUnregistered   = "ans_destination_unregistered"

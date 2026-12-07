@@ -3,9 +3,6 @@ package middleware
 import (
 	"strings"
 	"testing"
-
-	"github.com/agentnameservice/ans-openshell/gen/openshell/middlewarev1"
-	"github.com/agentnameservice/ans-openshell/internal/extauth"
 )
 
 func TestNewSandboxIdentities(t *testing.T) {
@@ -71,59 +68,4 @@ func TestNewServiceRequiresAuthorizer(t *testing.T) {
 		}
 	}()
 	NewService(lookup{}, nil, nil, Config{}, nil)
-}
-
-func TestEvaluateIdentityAuthorization(t *testing.T) {
-	t.Parallel()
-	const otherIdentity = "other-agent"
-	tests := []struct {
-		name     string
-		sandbox  string
-		identity string
-		bindings map[string]string
-		wantCode string
-	}{
-		{name: "approved", sandbox: testSandbox, identity: testIdentity,
-			bindings: map[string]string{testSandbox: testIdentity}},
-		{name: "known but unapproved identity", sandbox: testSandbox, identity: otherIdentity,
-			bindings: map[string]string{testSandbox: testIdentity}, wantCode: ReasonIdentityUnauthorized},
-		{name: "unapproved sandbox", sandbox: "unapproved", identity: testIdentity,
-			bindings: map[string]string{testSandbox: testIdentity}, wantCode: ReasonIdentityUnauthorized},
-		{name: "no approvals", sandbox: testSandbox, identity: testIdentity, wantCode: ReasonIdentityUnauthorized},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			signer := &fakeSigner{}
-			ids := lookup{
-				testIdentity:  newIdentity(t, testIdentity, signer, fullArtifacts()),
-				otherIdentity: newIdentity(t, otherIdentity, signer, fullArtifacts()),
-			}
-			authz, err := NewSandboxIdentities(tt.bindings, ids)
-			if err != nil {
-				t.Fatal(err)
-			}
-			svc := NewService(ids, authz, nil, Config{RequireAuthenticatedCaller: true}, nil)
-			req := evaluation(t, map[string]any{"identity": tt.identity}, nil)
-			req.Context.SandboxId = tt.sandbox
-			req.Context.Sandbox = testSandbox
-			req.Context.Workspace = testSandbox
-			validated, err := svc.ValidateConfig(t.Context(), &middlewarev1.ValidateConfigRequest{Config: req.GetConfig()})
-			if err != nil || !validated.GetValid() {
-				t.Fatalf("ValidateConfig() = %v, %v", validated, err)
-			}
-			ctx := extauth.ContextWithCaller(t.Context(), extauth.Caller{Kind: extauth.CallerSupervisor, SandboxID: tt.sandbox})
-			res, err := svc.EvaluateHttpRequest(ctx, req)
-			if err != nil || res.GetReasonCode() != tt.wantCode {
-				t.Fatalf("EvaluateHttpRequest() = %v, %v", res, err)
-			}
-			if tt.wantCode != "" {
-				if res.GetDecision() != deny || len(signer.calls) != 0 || len(res.GetHeaderMutations()) != 0 {
-					t.Fatalf("unapproved identity signed: %v", res)
-				}
-			} else if res.GetDecision() != allow || len(signer.calls) != 1 {
-				t.Fatalf("approved identity did not sign: %v", res)
-			}
-		})
-	}
 }

@@ -15,7 +15,17 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	"github.com/agentnameservice/ans-openshell/gen/openshell/middlewarev1"
 	"github.com/agentnameservice/ans-openshell/internal/config"
+	"github.com/agentnameservice/ans-openshell/internal/hooktest"
 	"github.com/agentnameservice/ans-openshell/internal/middleware"
 	"github.com/agentnameservice/ans-openshell/internal/testfixtures"
 )
@@ -228,41 +238,78 @@ func TestServeNotReadyWithoutGatewayKeys(t *testing.T) {
 	}
 }
 
-// healthLogWatcher captures the service log and reports the health listener's
-// bound address once grpcserver logs it.
-type healthLogWatcher struct {
-	mu   sync.Mutex
-	buf  bytes.Buffer
-	addr chan string
-	once sync.Once
+// logWatcher captures the service log and reports the address of the first
+// line whose message is announces, which is how grpcserver names a listener it
+// bound.
+type logWatcher struct {
+	announces string
+	mu        sync.Mutex
+	buf       bytes.Buffer
+	addr      chan string
+	once      sync.Once
 }
 
-func newHealthLogWatcher() *healthLogWatcher { return &healthLogWatcher{addr: make(chan string, 1)} }
+func newLogWatcher(announces string) *logWatcher {
+	return &logWatcher{announces: announces, addr: make(chan string, 1)}
+}
 
-func (w *healthLogWatcher) Write(p []byte) (int, error) {
+func newHealthLogWatcher() *logWatcher { return newLogWatcher("health endpoints listening") }
+
+func (w *logWatcher) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.buf.Write(p)
-	const marker = `msg="health endpoints listening" addr=`
-	if i := bytes.Index(p, []byte(marker)); i >= 0 {
-		rest := p[i+len(marker):]
-		if end := bytes.IndexAny(rest, " \n"); end >= 0 {
-			rest = rest[:end]
-		}
-		w.once.Do(func() { w.addr <- string(rest) })
+	if addr, ok := announcedAddr(p, w.announces); ok {
+		w.once.Do(func() { w.addr <- addr })
 	}
 	return len(p), nil
 }
 
-func (w *healthLogWatcher) String() string {
+// announcedAddr returns the addr attribute of the text log line in p whose
+// message is msg.
+func announcedAddr(p []byte, msg string) (string, bool) {
+	marker := []byte(`msg="` + msg + `" addr=`)
+	i := bytes.Index(p, marker)
+	if i < 0 {
+		return "", false
+	}
+	rest := p[i+len(marker):]
+	if end := bytes.IndexAny(rest, " \n"); end >= 0 {
+		rest = rest[:end]
+	}
+	return string(rest), true
+}
+
+func (w *logWatcher) String() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.buf.String()
 }
 
+// await waits for a log line holding every one of parts.
+func (w *logWatcher) await(ctx context.Context, t *testing.T, parts ...string) {
+	t.Helper()
+	for {
+		for line := range strings.Lines(w.String()) {
+			missing := false
+			for _, part := range parts {
+				missing = missing || !strings.Contains(line, part)
+			}
+			if !missing {
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no log line with %q:\n%s", parts, w.String())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
 // readyzStatus waits for the health listener to be announced and returns the
 // first /readyz status it answers with.
-func readyzStatus(ctx context.Context, t *testing.T, logs *healthLogWatcher) int {
+func readyzStatus(ctx context.Context, t *testing.T, logs *logWatcher) int {
 	t.Helper()
 	var addr string
 	select {
@@ -280,4 +327,115 @@ func readyzStatus(ctx context.Context, t *testing.T, logs *healthLogWatcher) int
 	}
 	t.Fatalf("GET /readyz on %s never answered", addr)
 	return 0
+}
+
+// TestServeWiring runs the binary's own server and checks what only its wiring
+// provides: both gRPC services are registered behind authentication, and a
+// call to the removed request RPC is answered Unimplemented and logged with
+// the sandbox whose supervisor made it.
+//
+//nolint:tparallel // the cases share one server, which stops when they are done, so they run in order
+func TestServeWiring(t *testing.T) {
+	t.Parallel()
+	const (
+		issuer   = "openshell-gateway:test"
+		audience = "urn:openshell:extension:middleware:ans"
+		sandbox  = "sb-1"
+		// forgedProof is an identity header the workload sets itself.
+		forgedProof = "forged-by-the-workload"
+	)
+	gw, err := hooktest.NewGateway(issuer, audience)
+	if err != nil {
+		t.Fatalf("NewGateway: %v", err)
+	}
+	jwks := filepath.Join(t.TempDir(), "jwks.json")
+	if err = os.WriteFile(jwks, gw.JWKS(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := loadStartupConfig(t, "{sb-1: test-agent}",
+		fmt.Sprintf("  gateway_issuer: %s\n  audience: %s\n  jwks_file: %q", issuer, audience, jwks), "")
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	logs := newLogWatcher("grpc server listening")
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, cfg, slog.New(slog.NewTextHandler(logs, nil))) }()
+	var addr string
+	select {
+	case addr = <-logs.addr:
+	case err = <-done:
+		t.Fatalf("serve() ended before listening: %v\n%s", err, logs.String())
+	case <-ctx.Done():
+		t.Fatalf("the gRPC listener was never announced:\n%s", logs.String())
+	}
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	defer conn.Close()
+	hooks := middlewarev1.NewHttpHooksClient(conn)
+	token := gw.SupervisorToken(sandbox, time.Now(), time.Minute)
+	policy, err := structpb.NewStruct(map[string]any{"identity": "test-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := func(ctx context.Context) error {
+		return conn.Invoke(ctx, middlewarev1.SupervisorMiddleware_EvaluateHttpRequest_FullMethodName, &emptypb.Empty{}, &emptypb.Empty{})
+	}
+	hook := func(token string) (hooktest.Verdict, error) {
+		return hooktest.Evaluate(ctx, hooks, hooktest.Request{
+			Context: &middlewarev1.RequestContext{RequestId: "req-1", SandboxId: sandbox},
+			Config:  policy,
+			Target:  &middlewarev1.HttpRequestTarget{Scheme: "https", Host: "tools.example.com", Port: 443, Method: "POST", Path: "/v1/do"},
+			Headers: []*middlewarev1.HttpHeader{{Name: "dpop", Value: forgedProof}},
+			Body:    []byte(`{"amount":1}`),
+			Limit:   1 << 20,
+			Token:   token,
+		})
+	}
+	signedHook := func() error {
+		v, hookErr := hook(token)
+		if hookErr != nil {
+			return hookErr
+		}
+		proofs := v.Header().Values("DPoP")
+		inspected := len(v.Results) == 2 && v.Results[0].GetPreflightResult().GetInspect() != nil && v.Results[1].GetWholeBodyResult() != nil
+		if v.Denied || !inspected || len(proofs) != 1 || proofs[0] == forgedProof {
+			return fmt.Errorf("verdict = denied %v %q over %d results with proofs %q, want one fresh proof after inspect and whole_body_result",
+				v.Denied, v.ReasonCode(), len(v.Results), proofs)
+		}
+		return nil
+	}
+	tests := []struct {
+		name     string
+		call     func() error
+		wantCode codes.Code
+		// wantLog is the parts of the log line the call must leave.
+		wantLog []string
+	}{
+		{name: "legacy request RPC is unimplemented and logged with the sandbox", wantCode: codes.Unimplemented,
+			call: func() error { return legacy(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token)) },
+			wantLog: []string{`msg="unimplemented RPC called"`, "level=WARN", "caller_kind=supervisor", "sandbox_id=" + sandbox,
+				"method=" + middlewarev1.SupervisorMiddleware_EvaluateHttpRequest_FullMethodName}},
+		{name: "legacy request RPC without a credential is refused by authentication", wantCode: codes.Unauthenticated,
+			call: func() error { return legacy(ctx) }},
+		{name: "request hook signs for the sandbox's supervisor", wantCode: codes.OK, call: signedHook,
+			wantLog: []string{`msg="request signed"`, "sandbox_id=" + sandbox, "step=body"}},
+		{name: "request hook without a credential is refused by authentication", wantCode: codes.Unauthenticated,
+			call: func() error { _, hookErr := hook(""); return hookErr }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if callErr := tt.call(); status.Code(callErr) != tt.wantCode {
+				t.Fatalf("call error = %v, want code %v", callErr, tt.wantCode)
+			}
+			if tt.wantLog != nil {
+				logs.await(ctx, t, tt.wantLog...)
+			}
+		})
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("serve() error = %v", err)
+	}
 }
