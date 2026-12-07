@@ -95,12 +95,10 @@ func TestDecideHeadStrip(t *testing.T) {
 		name    string
 		sandbox string
 		path    string
-		body    string
 	}{
-		{name: "approved sandbox", sandbox: testSandbox, path: "/v1/do", body: "x"},
+		{name: "approved sandbox", sandbox: testSandbox, path: "/v1/do"},
 		{name: "sandbox with no approved identity", sandbox: "unapproved", path: "/v1/do"},
 		{name: "path placeholder is not signed over", sandbox: testSandbox, path: placeholderPath},
-		{name: "body placeholder is not signed over", sandbox: testSandbox, path: "/v1/do", body: "openshell:resolve:env:KEY"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,9 +114,6 @@ func TestDecideHeadStrip(t *testing.T) {
 			plan, d := s.decideHead(t.Context(), in, out)
 			if d != nil || plan.signs() || plan != (signPlan{}) {
 				t.Fatalf("decideHead() = %+v, %+v, want a plan that signs nothing", plan, d)
-			}
-			if d = s.signBody(t.Context(), plan, []byte(tt.body), out); d != nil {
-				t.Fatalf("signBody() denial = %+v, want none: strip does not sign", d)
 			}
 			want := []string{pop.DPoPHeader, scitt.HeaderReceipt, scitt.HeaderStatusToken}
 			if len(out.mutations) != len(want) {
@@ -435,6 +430,120 @@ func TestDecideHeadDestinationVetting(t *testing.T) {
 	}
 }
 
+func TestDecideBody(t *testing.T) {
+	t.Parallel()
+	const (
+		duplex    = middlewarev1.HttpBodyMode_HTTP_BODY_MODE_DUPLEX
+		encoded   = middlewarev1.HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_ENCODED
+		overLimit = middlewarev1.HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT
+		openEnded = middlewarev1.HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_OPEN_ENDED
+		hostLimit = 1 << 20
+	)
+	both := []middlewarev1.HttpBodyMode{wholeBody, duplex}
+	withheld := func(mode middlewarev1.HttpBodyMode, reason middlewarev1.HttpBodyUnavailableReason) *middlewarev1.HttpBodyModeUnavailable {
+		return &middlewarev1.HttpBodyModeUnavailable{Mode: mode, Reason: reason}
+	}
+	limits := func(whole uint64) *middlewarev1.HttpBodyLimits {
+		return &middlewarev1.HttpBodyLimits{MaxWholeBodyBytes: whole, MaxChunkBytes: 64 << 10}
+	}
+	length := func(n uint64) *uint64 { return &n }
+	tests := []struct {
+		name string
+		// serviceLimit is the service's max_payload_bytes. Zero selects the
+		// 4 MiB default.
+		serviceLimit uint64
+		offer        bodyOffer
+		wantMax      uint64
+		wantCode     string
+		wantReason   string
+	}{
+		{name: "body within both limits", offer: bodyOffer{permitted: both, limits: limits(hostLimit), declared: length(512)},
+			wantMax: hostLimit},
+		{name: "request without a body", offer: bodyOffer{permitted: both, limits: limits(hostLimit), declared: length(0)},
+			wantMax: hostLimit},
+		{name: "body of unknown length", offer: bodyOffer{permitted: both, limits: limits(hostLimit)}, wantMax: hostLimit},
+		{name: "whole body offered alone", offer: bodyOffer{permitted: []middlewarev1.HttpBodyMode{wholeBody}, limits: limits(hostLimit)},
+			wantMax: hostLimit},
+		{name: "service limit below the host's", serviceLimit: 1024, offer: bodyOffer{permitted: both, limits: limits(hostLimit)},
+			wantMax: 1024},
+		{name: "host limit below the service's", serviceLimit: 8 << 20, offer: bodyOffer{permitted: both, limits: limits(hostLimit)},
+			wantMax: hostLimit},
+		{name: "host limit above the service default", offer: bodyOffer{permitted: both, limits: limits(64 << 20)},
+			wantMax: DefaultMaxPayloadBytes},
+		{name: "declared length at the limit", serviceLimit: 1024,
+			offer: bodyOffer{permitted: both, limits: limits(hostLimit), declared: length(1024)}, wantMax: 1024},
+
+		{name: "declared length one byte over the service limit", serviceLimit: 1024,
+			offer:    bodyOffer{permitted: both, limits: limits(hostLimit), declared: length(1025)},
+			wantCode: ReasonBodyOverLimit,
+			wantReason: "declared request body is over the limit: withheld [], declared length 1025, " +
+				"OpenShell whole body limit 1048576, service limit 1024"},
+		{name: "declared length between the two limits", serviceLimit: 1024,
+			offer:    bodyOffer{permitted: both, limits: limits(hostLimit), declared: length(hostLimit)},
+			wantCode: ReasonBodyOverLimit,
+			wantReason: "declared request body is over the limit: withheld [], declared length 1048576, " +
+				"OpenShell whole body limit 1048576, service limit 1024"},
+		{name: "host withholds a body over its limit", serviceLimit: 8 << 20,
+			offer: bodyOffer{permitted: []middlewarev1.HttpBodyMode{duplex}, unavailable: []*middlewarev1.HttpBodyModeUnavailable{
+				withheld(wholeBody, overLimit)}, limits: limits(0), declared: length(hostLimit + 1)},
+			wantCode: ReasonBodyOverLimit,
+			wantReason: "no whole request body to sign: withheld [whole_body=over_limit], declared length 1048577, " +
+				"OpenShell whole body limit 0, service limit 8388608"},
+		{name: "host withholds an encoded body",
+			offer: bodyOffer{unavailable: []*middlewarev1.HttpBodyModeUnavailable{withheld(wholeBody, encoded), withheld(duplex, encoded)},
+				limits: limits(0), declared: length(512)},
+			wantCode: ReasonBodyEncoded,
+			wantReason: "no whole request body to sign: withheld [whole_body=encoded duplex=encoded], declared length 512, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+		{name: "the whole body's reason answers, whatever DUPLEX is withheld for",
+			offer: bodyOffer{unavailable: []*middlewarev1.HttpBodyModeUnavailable{withheld(duplex, encoded), withheld(wholeBody, overLimit)},
+				limits: limits(0)},
+			wantCode: ReasonBodyOverLimit,
+			wantReason: "no whole request body to sign: withheld [duplex=encoded whole_body=over_limit], declared length unknown, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+		{name: "host withholds the whole body for another reason",
+			offer: bodyOffer{permitted: []middlewarev1.HttpBodyMode{duplex},
+				unavailable: []*middlewarev1.HttpBodyModeUnavailable{withheld(wholeBody, openEnded)}, limits: limits(0)},
+			wantCode: ReasonBodyUnavailable,
+			wantReason: "no whole request body to sign: withheld [whole_body=open_ended], declared length unknown, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+		{name: "only DUPLEX is withheld and the whole body is not offered",
+			offer:    bodyOffer{unavailable: []*middlewarev1.HttpBodyModeUnavailable{withheld(duplex, encoded)}, limits: limits(0)},
+			wantCode: ReasonBodyUnavailable,
+			wantReason: "no whole request body to sign: withheld [duplex=encoded], declared length unknown, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+		{name: "registration without a body limit offers no mode", offer: bodyOffer{limits: limits(0), declared: length(512)},
+			wantCode: ReasonBodyUnavailable,
+			wantReason: "no whole request body to sign: withheld [], declared length 512, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+		{name: "whole body offered with a zero limit", offer: bodyOffer{permitted: both, limits: limits(0), declared: length(0)},
+			wantCode: ReasonBodyUnavailable,
+			wantReason: "no whole request body to sign: withheld [], declared length 0, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+		{name: "whole body offered without limits", offer: bodyOffer{permitted: both},
+			wantCode: ReasonBodyUnavailable,
+			wantReason: "no whole request body to sign: withheld [], declared length unknown, " +
+				"OpenShell whole body limit 0, service limit 4194304"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := NewService(lookup{}, sandboxAuthorizer(testSandbox), nil, Config{MaxPayloadBytes: tt.serviceLimit}, nil)
+
+			maxBody, d := s.decideBody(tt.offer)
+			if tt.wantCode == "" {
+				if d != nil || maxBody != tt.wantMax {
+					t.Fatalf("decideBody() = %d, %+v, want %d and no denial", maxBody, d, tt.wantMax)
+				}
+				return
+			}
+			if d == nil || d.code != tt.wantCode || d.reason != tt.wantReason || maxBody != 0 {
+				t.Fatalf("decideBody() = %d, %+v, want no body and %s with reason %q", maxBody, d, tt.wantCode, tt.wantReason)
+			}
+		})
+	}
+}
+
 func TestSignBody(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -484,42 +593,6 @@ func TestSignBody(t *testing.T) {
 			want := signCall{method: headMethod, url: headURL, digest: tt.wantDigest}
 			if len(signer.calls) != 1 || signer.calls[0] != want {
 				t.Fatalf("signer calls = %+v, want %+v", signer.calls, want)
-			}
-		})
-	}
-}
-
-func TestSignBodyWithoutPlan(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		plan signPlan
-		body string
-	}{
-		{name: "no body"},
-		{name: "ordinary body", body: `{"amount":1}`},
-		{name: "body placeholder", body: "openshell:resolve:env:KEY"},
-		{name: "target without an identity", plan: signPlan{method: headMethod, url: headURL}, body: "x"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			signer := &fakeSigner{}
-			ids := lookup{testIdentity: newIdentity(t, testIdentity, signer, fullArtifacts())}
-			s := NewService(ids, sandboxAuthorizer(testSandbox), nil, Config{}, nil)
-			out := &outcome{}
-
-			if tt.plan.signs() {
-				t.Fatalf("signs() = true for %+v, want false: only an identity signs", tt.plan)
-			}
-			if d := s.signBody(t.Context(), tt.plan, []byte(tt.body), out); d != nil {
-				t.Fatalf("signBody() denial = %+v, want none", d)
-			}
-			if len(out.mutations) != 0 || len(out.findings) != 0 || len(out.metadata) != 0 {
-				t.Fatalf("outcome = %+v, want nothing recorded", out)
-			}
-			if len(signer.calls) != 0 {
-				t.Fatalf("signer calls = %+v, want none", signer.calls)
 			}
 		})
 	}

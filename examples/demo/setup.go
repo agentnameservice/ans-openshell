@@ -2,10 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -25,6 +21,7 @@ import (
 	"github.com/agentnameservice/ans-openshell/internal/config"
 	"github.com/agentnameservice/ans-openshell/internal/extauth"
 	"github.com/agentnameservice/ans-openshell/internal/grpcserver"
+	"github.com/agentnameservice/ans-openshell/internal/hooktest"
 	"github.com/agentnameservice/ans-openshell/internal/identity"
 	"github.com/agentnameservice/ans-openshell/internal/middleware"
 	"github.com/agentnameservice/ans-openshell/internal/testfixtures"
@@ -41,7 +38,6 @@ const (
 
 	gatewayIssuer = "openshell-gateway:demo"
 	audience      = "urn:openshell:extension:middleware:ans"
-	gatewayKid    = "demo-gateway-key"
 	sandboxID     = "sb-7f2e"
 
 	tokenTTL      = 5 * time.Minute
@@ -54,14 +50,14 @@ type demo struct {
 	out    io.Writer
 	logger *slog.Logger
 
-	tl     *testfixtures.TL
-	ident  *testfixtures.Identity
-	tlSrv  *httptest.Server
-	gwKey  ed25519.PrivateKey
-	callee *calleeServer
-	mw     *grpcserver.Server
-	client middlewarev1.SupervisorMiddlewareClient
-	conn   *grpc.ClientConn
+	tl      *testfixtures.TL
+	ident   *testfixtures.Identity
+	tlSrv   *httptest.Server
+	gateway *hooktest.Gateway
+	callee  *calleeServer
+	mw      *grpcserver.Server
+	client  middlewarev1.HttpHooksClient
+	conn    *grpc.ClientConn
 
 	fileRegistry *identity.Registry
 	registry     *identity.Registry
@@ -103,25 +99,17 @@ func newDemo(ctx context.Context, out io.Writer) (*demo, error) {
 	return d, nil
 }
 
-// writeGatewayJWKS mints the gateway's Ed25519 signing key and writes the JWKS
-// the middleware trusts, standing in for the operator-provisioned
-// /.well-known/jwks.json.
+// writeGatewayJWKS creates the gateway that issues supervisor credentials and
+// writes the JWKS the middleware trusts, standing in for the
+// operator-provisioned /.well-known/jwks.json.
 func (d *demo) writeGatewayJWKS(dir string) (string, error) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	gateway, err := hooktest.NewGateway(gatewayIssuer, audience)
 	if err != nil {
 		return "", err
 	}
-	d.gwKey = priv
-	jwks := map[string]any{"keys": []map[string]string{{
-		"kty": "OKP", "crv": "Ed25519", "kid": gatewayKid, "alg": "EdDSA",
-		"x": base64.RawURLEncoding.EncodeToString(pub),
-	}}}
-	b, err := json.Marshal(jwks)
-	if err != nil {
-		return "", err
-	}
+	d.gateway = gateway
 	path := filepath.Join(dir, "gateway-jwks.json")
-	return path, os.WriteFile(path, b, filePerm)
+	return path, os.WriteFile(path, gateway.JWKS(), filePerm)
 }
 
 func (d *demo) startCallee(ctx context.Context) error {
@@ -183,28 +171,28 @@ func (d *demo) startMiddleware(ctx context.Context, dir, jwksFile string) error 
 	if err != nil {
 		return err
 	}
+	authz, err := middleware.NewSandboxIdentities(map[string]string{sandboxID: identityKey}, d.registry)
+	if err != nil {
+		return err
+	}
+	svc := middleware.NewService(d.registry, authz, d.vet, middleware.Config{Audience: audience, ImplementationVersion: "demo"}, d.logger)
 	d.mw, err = grpcserver.New(ctx, grpcserver.Options{
 		Listen: "127.0.0.1:0",
-		Unary:  []grpc.UnaryServerInterceptor{auth.UnaryInterceptor()},
+		Unary:  svc.UnaryInterceptors(auth.UnaryInterceptor()),
 		Stream: []grpc.StreamServerInterceptor{auth.StreamInterceptor()},
 	}, d.logger)
 	if err != nil {
 		return err
 	}
 	d.mw.SetHealthy(true)
-	authz, err := middleware.NewSandboxIdentities(map[string]string{sandboxID: identityKey}, d.registry)
-	if err != nil {
-		return err
-	}
-	svc := middleware.NewService(d.registry, authz, d.vet, middleware.Config{Audience: audience, ImplementationVersion: "demo"}, d.logger)
-	middlewarev1.RegisterSupervisorMiddlewareServer(d.mw.Registrar(), svc)
+	svc.Register(d.mw.Registrar())
 	go func() { _ = d.mw.Serve(ctx) }()
 
 	d.conn, err = grpc.NewClient(d.mw.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return err
 	}
-	d.client = middlewarev1.NewSupervisorMiddlewareClient(d.conn)
+	d.client = middlewarev1.NewHttpHooksClient(d.conn)
 	d.section("Middleware")
 	d.sayf("gRPC on %s; identity %q loaded from PEM files, artifacts fetched from the log; gateway JWTs verified against %s",
 		d.mw.Addr(), identityKey, filepath.Base(jwksFile))

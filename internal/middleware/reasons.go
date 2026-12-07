@@ -5,7 +5,7 @@
 // strips those headers, and optionally vets the destination host.
 package middleware
 
-// Reason codes returned with a DENY. They follow the HttpRequestResult
+// Reason codes returned with a denial. They follow the MiddlewareDiagnostics
 // reason_code grammar (lowercase ASCII, digits and underscores, at most 64
 // bytes) and OpenShell may relay them to the sandbox. Destination codes are
 // shared with the interceptor and live in package vetting.
@@ -43,6 +43,16 @@ const (
 	ReasonReceiptUnavailable = "ans_receipt_unavailable"
 	// ReasonSignFailed is returned when the identity's signer failed.
 	ReasonSignFailed = "ans_sign_failed"
+	// ReasonBodyEncoded denies a signed request whose body has a content
+	// coding: OpenShell hands such a body to no middleware, so the proof
+	// cannot bind it.
+	ReasonBodyEncoded = "ans_body_encoded"
+	// ReasonBodyOverLimit denies a signed request whose declared body is
+	// larger than the service or its registration accepts.
+	ReasonBodyOverLimit = "ans_body_over_limit"
+	// ReasonBodyUnavailable denies a signed request OpenShell offers no whole
+	// body for, for a reason this service does not know.
+	ReasonBodyUnavailable = "ans_body_unavailable"
 )
 
 // Finding types and metadata keys attached to results.

@@ -99,6 +99,61 @@ func TestServe_PlaintextHealthAndShutdown(t *testing.T) {
 	}
 }
 
+func TestServe_MaxConcurrentStreams(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		streams uint32
+		// wait is how long the call beside the open stream may take.
+		wait     time.Duration
+		wantCode codes.Code
+	}{
+		{name: "no bound admits a call beside an open stream", wait: 10 * time.Second, wantCode: codes.OK},
+		{name: "a bound of one holds a call back while a stream is open", streams: 1, wait: 300 * time.Millisecond,
+			wantCode: codes.DeadlineExceeded},
+		{name: "a bound of two admits a call beside an open stream", streams: 2, wait: 10 * time.Second, wantCode: codes.OK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, err := New(context.Background(), Options{Listen: "127.0.0.1:0", MaxConcurrentStreams: tt.streams, ShutdownGrace: time.Second}, nil)
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			s.SetHealthy(true)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- s.Serve(ctx) }()
+			conn, err := grpc.NewClient(s.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			hc := grpc_health_v1.NewHealthClient(conn)
+			open, err := hc.Watch(ctx, &grpc_health_v1.HealthCheckRequest{})
+			if err != nil {
+				t.Fatalf("Watch() error = %v", err)
+			}
+			if _, err = open.Recv(); err != nil {
+				t.Fatalf("Watch().Recv() error = %v", err)
+			}
+
+			callCtx, callCancel := context.WithTimeout(ctx, tt.wait)
+			defer callCancel()
+			_, err = hc.Check(callCtx, &grpc_health_v1.HealthCheckRequest{})
+
+			if status.Code(err) != tt.wantCode {
+				t.Fatalf("Check() beside an open stream = %v, want %s", err, tt.wantCode)
+			}
+			cancel()
+			if err := <-done; err != nil {
+				t.Fatalf("Serve() error = %v", err)
+			}
+		})
+	}
+}
+
 func TestServe_TLS(t *testing.T) {
 	t.Parallel()
 	tc := selfSigned(t)

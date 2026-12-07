@@ -6,10 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/agentnameservice/ans-sdk-go/pop"
 	"github.com/agentnameservice/ans-sdk-go/verify/scitt"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -30,6 +34,9 @@ const (
 	ImplementationName = "agentnameservice/ans-openshell"
 	// CapabilityContract is the supervisor-middleware contract capability.
 	CapabilityContract = "openshell.supervisor-middleware.contract"
+	// CapabilityHTTPHooks is the HTTP hooks capability. OpenShell calls a
+	// service that requires it on HttpHooks, and has it from v0.1.9.
+	CapabilityHTTPHooks = "openshell.supervisor-middleware.http-hooks"
 	// ProtocolMajor and ProtocolMinor form the supported protocol version.
 	ProtocolMajor uint32 = 1
 	ProtocolMinor uint32 = 0
@@ -89,27 +96,43 @@ func (c Config) withDefaults() Config {
 	return c
 }
 
+type settings struct {
+	now func() time.Time
+}
+
+// Option adjusts a Service.
+type Option func(*settings)
+
+// WithClock replaces the wall clock that ages a request exchange.
+func WithClock(now func() time.Time) Option {
+	return func(s *settings) { s.now = now }
+}
+
 // IdentityLookup resolves the identity a policy names.
 type IdentityLookup interface {
 	Identity(name string) (*identity.Identity, bool)
 }
 
-// Service implements openshell.middleware.v1.SupervisorMiddleware. The
-// WebSocket stream RPC is not implemented and the manifest does not advertise
-// it.
+// Service implements the manifest and policy validation RPCs of
+// openshell.middleware.v1.SupervisorMiddleware and the request hook of
+// openshell.middleware.v1.HttpHooks. Every other RPC of the two services
+// answers Unimplemented, and the manifest binds none of them.
 type Service struct {
 	middlewarev1.UnimplementedSupervisorMiddlewareServer
+	middlewarev1.UnimplementedHttpHooksServer
 	ids   IdentityLookup
 	authz IdentityAuthorizer
 	vet   vetting.Verifier
 	cfg   Config
 	log   *slog.Logger
+	now   func() time.Time
 }
 
 // NewService builds the service. vet may be nil when destination vetting is not
 // configured; policies then may not set destination_policy. A nil logger
 // discards.
-func NewService(ids IdentityLookup, authz IdentityAuthorizer, vet vetting.Verifier, cfg Config, logger *slog.Logger) *Service {
+func NewService(ids IdentityLookup, authz IdentityAuthorizer, vet vetting.Verifier, cfg Config, logger *slog.Logger,
+	opts ...Option) *Service {
 	if ids == nil {
 		panic("middleware.NewService: nil IdentityLookup")
 	}
@@ -119,23 +142,36 @@ func NewService(ids IdentityLookup, authz IdentityAuthorizer, vet vetting.Verifi
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{ids: ids, authz: authz, vet: vet, cfg: cfg.withDefaults(), log: logger}
+	set := settings{now: time.Now}
+	for _, opt := range opts {
+		opt(&set)
+	}
+	return &Service{ids: ids, authz: authz, vet: vet, cfg: cfg.withDefaults(), log: logger, now: set.now}
 }
 
-// Describe negotiates the protocol with the gateway and returns the manifest:
-// one HTTP_REQUEST binding at PRE_CREDENTIALS. A gateway on another major
-// protocol version or requiring a capability this service lacks gets
-// FailedPrecondition.
+// Register registers the two gRPC services s serves on r.
+func (s *Service) Register(r grpc.ServiceRegistrar) {
+	middlewarev1.RegisterSupervisorMiddlewareServer(r, s)
+	middlewarev1.RegisterHttpHooksServer(r, s)
+}
+
+// Describe negotiates the protocol with the caller, a gateway or a sandbox
+// supervisor, and returns the manifest: one HTTP_REQUEST binding at
+// PRE_CREDENTIALS, served over HTTP hooks. A caller on another major protocol
+// version, one requiring a capability this service lacks, or one without HTTP
+// hooks gets FailedPrecondition.
 func (s *Service) Describe(ctx context.Context,
 	req *middlewarev1.MiddlewareDescribeRequest) (*middlewarev1.MiddlewareManifest, error) {
 	gw := req.GetGateway()
+	attrs := callerAttrs(ctx)
+	attrs = append(attrs, slog.String("gateway", gw.GetImplementationName()),
+		slog.String("gateway_version", gw.GetImplementationVersion()))
 	if err := negotiate(gw); err != nil {
-		s.log.WarnContext(ctx, "describe rejected", "gateway", gw.GetImplementationName(),
-			"gateway_version", gw.GetImplementationVersion(), "reason", err.Error())
+		attrs = append(attrs, slog.String("reason", err.Error()))
+		s.log.LogAttrs(ctx, slog.LevelWarn, "describe rejected", attrs...)
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}
-	s.log.InfoContext(ctx, "describe", "gateway", gw.GetImplementationName(),
-		"gateway_version", gw.GetImplementationVersion())
+	s.log.LogAttrs(ctx, slog.LevelInfo, "describe", attrs...)
 	binding := &middlewarev1.MiddlewareBinding{
 		Operation:       middlewarev1.SupervisorMiddlewareOperation_SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_REQUEST,
 		Phase:           middlewarev1.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS,
@@ -153,20 +189,41 @@ func (s *Service) Describe(ctx context.Context,
 			ProtocolVersion:       &extensionv1.ProtocolVersion{Major: ProtocolMajor, Minor: ProtocolMinor},
 			ImplementationName:    ImplementationName,
 			ImplementationVersion: s.cfg.ImplementationVersion,
-			SupportedCapabilities: []string{CapabilityContract},
+			SupportedCapabilities: capabilities(),
+			RequiredCapabilities:  capabilities(),
 		},
 	}, nil
 }
 
+// capabilities are what this service supports and, equally, what it requires
+// of its peer: OpenShell selects HTTP hooks only for a service that requires
+// them.
+func capabilities() []string {
+	return []string{CapabilityContract, CapabilityHTTPHooks}
+}
+
+// negotiate checks a peer against this service: the same major protocol
+// version, nothing required that this service lacks, and support for
+// everything this service requires.
 func negotiate(gw *extensionv1.PeerMetadata) error {
 	if major := gw.GetProtocolVersion().GetMajor(); major != ProtocolMajor {
 		return fmt.Errorf("gateway protocol version %d.%d is not supported (want %d.x)",
 			major, gw.GetProtocolVersion().GetMinor(), ProtocolMajor)
 	}
+	own := capabilities()
 	for _, c := range gw.GetRequiredCapabilities() {
-		if c != CapabilityContract {
+		if !slices.Contains(own, c) {
 			return fmt.Errorf("gateway requires capability %q, which this middleware does not support", c)
 		}
+	}
+	for _, c := range own {
+		if slices.Contains(gw.GetSupportedCapabilities(), c) {
+			continue
+		}
+		if c == CapabilityHTTPHooks {
+			return fmt.Errorf("gateway does not support capability %q; this middleware needs OpenShell v0.1.9 or later", c)
+		}
+		return fmt.Errorf("gateway does not support capability %q, which this middleware requires", c)
 	}
 	return nil
 }
@@ -213,46 +270,6 @@ func (s *Service) parsePolicy(cfg *structpb.Struct) (PolicyConfig, error) {
 			p.DestinationPolicy)
 	}
 	return p, nil
-}
-
-// EvaluateHttpRequest decides one buffered request. It never returns a gRPC
-// error: every failure is a DENY with a stable reason code so the decision does
-// not depend on the policy's on_error setting. Header values and bodies are
-// never logged.
-func (s *Service) EvaluateHttpRequest(ctx context.Context, //nolint:revive,staticcheck // the generated gRPC interface fixes the name
-	req *middlewarev1.HttpRequestEvaluation) (*middlewarev1.HttpRequestResult, error) {
-	res := s.evaluate(ctx, req)
-	attrs := []slog.Attr{
-		slog.String("request_id", req.GetContext().GetRequestId()),
-		slog.String("sandbox_id", req.GetContext().GetSandboxId()),
-		slog.String("method", req.GetTarget().GetMethod()),
-		slog.String("host", req.GetTarget().GetHost()),
-	}
-	if res.GetDecision() == middlewarev1.Decision_DECISION_DENY {
-		attrs = append(attrs, slog.String("reason_code", res.GetReasonCode()), slog.String("reason", res.GetReason()))
-		s.log.LogAttrs(ctx, denialLevel(res.GetReasonCode()), "request denied", attrs...)
-	} else {
-		attrs = append(attrs,
-			slog.String("identity", res.GetMetadata()[MetadataIdentity]),
-			slog.String("ans_name", res.GetMetadata()[MetadataAnsName]),
-			slog.Int("findings", len(res.GetFindings())))
-		s.log.LogAttrs(ctx, slog.LevelInfo, "request signed", attrs...)
-	}
-	return res, nil
-}
-
-func (s *Service) evaluate(ctx context.Context, req *middlewarev1.HttpRequestEvaluation) *middlewarev1.HttpRequestResult {
-	out := &outcome{}
-	plan, d := s.decideHead(ctx, headInput{
-		phase: req.GetPhase(), reqCtx: req.GetContext(), config: req.GetConfig(), target: req.GetTarget(),
-	}, out)
-	if d != nil {
-		return out.deny(d)
-	}
-	if d = s.signBody(ctx, plan, req.GetBody(), out); d != nil {
-		return out.deny(d)
-	}
-	return out.allow()
 }
 
 const rewriteUnsupportedReason = "credential placeholders in a signed body or path require signing after credential rewriting"
@@ -317,26 +334,102 @@ func (s *Service) decideHead(ctx context.Context, in headInput, out *outcome) (s
 }
 
 // signBody signs the request admitted by plan, binding body, and records the
-// identity header writes in out. A plan that signs nothing leaves the body
-// unread. A denial records nothing.
+// identity header writes in out. A denial records nothing.
 func (s *Service) signBody(ctx context.Context, plan signPlan, body []byte, out *outcome) *denial {
-	if !plan.signs() {
-		return nil
-	}
 	if containsCredentialMarker(body) {
 		return &denial{ReasonRequestRewriteUnsupported, rewriteUnsupportedReason}
 	}
 	return s.attach(ctx, plan.id, plan.method, plan.url, body, out)
 }
 
+const wholeBody = middlewarev1.HttpBodyMode_HTTP_BODY_MODE_WHOLE_BODY
+
+// bodyOffer is what OpenShell offers a stage for a request's body.
+type bodyOffer struct {
+	permitted   []middlewarev1.HttpBodyMode
+	unavailable []*middlewarev1.HttpBodyModeUnavailable
+	limits      *middlewarev1.HttpBodyLimits
+	// declared is the request's declared body length; nil when it has none.
+	declared *uint64
+}
+
+// decideBody returns the largest whole body a signed request may hand over:
+// the smaller of OpenShell's limit and this service's. The proof binds the
+// body's digest, so it denies a request OpenShell offers no whole body for,
+// and one whose declared length is over that limit.
+func (s *Service) decideBody(offer bodyOffer) (uint64, *denial) {
+	maxBody := min(offer.limits.GetMaxWholeBodyBytes(), s.cfg.MaxPayloadBytes)
+	switch {
+	case !slices.Contains(offer.permitted, wholeBody) || maxBody == 0:
+		return 0, &denial{withheldCode(offer.unavailable), "no whole request body to sign: " + s.describeOffer(offer)}
+	case offer.declared != nil && *offer.declared > maxBody:
+		return 0, &denial{ReasonBodyOverLimit, "declared request body is over the limit: " + s.describeOffer(offer)}
+	}
+	return maxBody, nil
+}
+
+// withheldCode is the reason code for OpenShell's reason to withhold the whole
+// body.
+func withheldCode(unavailable []*middlewarev1.HttpBodyModeUnavailable) string {
+	const (
+		encoded   = middlewarev1.HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_ENCODED
+		overLimit = middlewarev1.HttpBodyUnavailableReason_HTTP_BODY_UNAVAILABLE_REASON_OVER_LIMIT
+	)
+	for _, u := range unavailable {
+		if u.GetMode() != wholeBody {
+			continue
+		}
+		if u.GetReason() == encoded {
+			return ReasonBodyEncoded
+		}
+		if u.GetReason() == overLimit {
+			return ReasonBodyOverLimit
+		}
+	}
+	return ReasonBodyUnavailable
+}
+
+// describeOffer renders offer for a denial's reason: the modes OpenShell
+// withheld and why, the declared length and both limits.
+func (s *Service) describeOffer(offer bodyOffer) string {
+	withheld := make([]string, 0, len(offer.unavailable))
+	for _, u := range offer.unavailable {
+		withheld = append(withheld, enumName(u.GetMode(), "HTTP_BODY_MODE_")+"="+
+			enumName(u.GetReason(), "HTTP_BODY_UNAVAILABLE_REASON_"))
+	}
+	declared := "unknown"
+	if offer.declared != nil {
+		declared = strconv.FormatUint(*offer.declared, 10)
+	}
+	return fmt.Sprintf("withheld [%s], declared length %s, OpenShell whole body limit %d, service limit %d",
+		strings.Join(withheld, " "), declared, offer.limits.GetMaxWholeBodyBytes(), s.cfg.MaxPayloadBytes)
+}
+
+// enumName is a protobuf enum value's name without its type prefix, in lower
+// case.
+func enumName(value fmt.Stringer, prefix string) string {
+	return strings.ToLower(strings.TrimPrefix(value.String(), prefix))
+}
+
 // denialLevel separates expected policy outcomes (INFO) from denials that mean
-// the service or its dependencies are broken (WARN).
+// the service, its dependencies or its registration are broken (WARN).
 func denialLevel(code string) slog.Level {
 	switch code {
-	case ReasonSignFailed, ReasonStatusTokenUnavailable, ReasonReceiptUnavailable, ReasonIdentityUnknown, ReasonPolicyInvalid:
+	case ReasonSignFailed, ReasonStatusTokenUnavailable, ReasonReceiptUnavailable, ReasonIdentityUnknown, ReasonPolicyInvalid,
+		ReasonBodyUnavailable:
 		return slog.LevelWarn
 	}
 	return slog.LevelInfo
+}
+
+// callerAttrs names the authenticated caller in a log line. An unauthenticated
+// call has none.
+func callerAttrs(ctx context.Context) []slog.Attr {
+	c, ok := extauth.CallerFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	return []slog.Attr{slog.String("caller_kind", string(c.Kind)), slog.String("sandbox_id", c.SandboxID)}
 }
 
 // checkCaller binds the evaluation to its caller: only a sandbox supervisor
@@ -435,14 +528,14 @@ func destinationConfidence(st vetting.Status) string {
 }
 
 // denial is a fail-closed decision: the stable reason code OpenShell may relay
-// and the free-text reason it never does.
+// and the free-text reason, which only this service's log carries.
 type denial struct {
 	code   string
 	reason string
 }
 
-// outcome accumulates the findings, metadata and header mutations of one
-// evaluation and renders the result.
+// outcome accumulates the findings, metadata and header mutations of one step
+// of a request decision.
 type outcome struct {
 	findings  []*middlewarev1.Finding
 	metadata  map[string]string
@@ -474,29 +567,27 @@ func (o *outcome) write(name, value string) {
 
 // strip removes the identity headers and records the finding.
 func (o *outcome) strip() {
-	for _, name := range []string{pop.DPoPHeader, scitt.HeaderReceipt, scitt.HeaderStatusToken} {
-		o.mutations = append(o.mutations, &middlewarev1.HeaderMutation{
-			Operation: &middlewarev1.HeaderMutation_Remove{Remove: &middlewarev1.RemoveHeader{Name: name}},
-		})
-	}
+	o.mutations = append(o.mutations, identityHeaderRemovals()...)
 	o.finding(FindingIdentityStripped, "ANS identity headers stripped", confidenceHigh, severityInfo)
 }
 
-func (o *outcome) allow() *middlewarev1.HttpRequestResult {
-	return &middlewarev1.HttpRequestResult{
-		Decision:        middlewarev1.Decision_DECISION_ALLOW,
-		HeaderMutations: o.mutations,
-		Findings:        o.findings,
-		Metadata:        o.metadata,
+// diagnostics renders what the step recorded for the result that ends it, and
+// nil when it recorded nothing.
+func (o *outcome) diagnostics() *middlewarev1.MiddlewareDiagnostics {
+	if len(o.findings) == 0 && len(o.metadata) == 0 {
+		return nil
 	}
+	return &middlewarev1.MiddlewareDiagnostics{Findings: o.findings, Metadata: o.metadata}
 }
 
-func (o *outcome) deny(d *denial) *middlewarev1.HttpRequestResult {
-	return &middlewarev1.HttpRequestResult{
-		Decision:   middlewarev1.Decision_DECISION_DENY,
-		Reason:     d.reason,
-		ReasonCode: d.code,
-		Findings:   o.findings,
-		Metadata:   o.metadata,
+// identityHeaderRemovals removes the three headers that carry an ANS identity.
+func identityHeaderRemovals() []*middlewarev1.HeaderMutation {
+	names := []string{pop.DPoPHeader, scitt.HeaderReceipt, scitt.HeaderStatusToken}
+	removals := make([]*middlewarev1.HeaderMutation, 0, len(names))
+	for _, name := range names {
+		removals = append(removals, &middlewarev1.HeaderMutation{
+			Operation: &middlewarev1.HeaderMutation_Remove{Remove: &middlewarev1.RemoveHeader{Name: name}},
+		})
 	}
+	return removals
 }

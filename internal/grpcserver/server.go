@@ -44,6 +44,9 @@ type Options struct {
 	// MaxRecvBytes bounds inbound messages; OpenShell sends at most 4 MiB
 	// bodies plus headers, so the default of 8 MiB leaves headroom.
 	MaxRecvBytes int
+	// MaxConcurrentStreams bounds the RPCs one connection holds open at once.
+	// Zero keeps gRPC's default, which is no bound.
+	MaxConcurrentStreams uint32
 	// ShutdownGrace bounds GracefulStop before Stop is forced.
 	ShutdownGrace time.Duration
 	// HealthListen, when set, serves plaintext HTTP GET /healthz (process is
@@ -89,6 +92,9 @@ func New(ctx context.Context, opts Options, logger *slog.Logger) (*Server, error
 		grpc.ChainStreamInterceptor(opts.Stream...),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: minClientPingPeriod, PermitWithoutStream: true}),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: keepaliveTime, Timeout: keepaliveTimeout}),
+	}
+	if opts.MaxConcurrentStreams > 0 {
+		serverOpts = append(serverOpts, grpc.MaxConcurrentStreams(opts.MaxConcurrentStreams))
 	}
 	if opts.TLS.Enabled() {
 		cert, err := tls.LoadX509KeyPair(opts.TLS.CertFile, opts.TLS.KeyFile)

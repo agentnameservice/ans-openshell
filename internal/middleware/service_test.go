@@ -4,17 +4,18 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/agentnameservice/ans-sdk-go/pop"
-	"github.com/agentnameservice/ans-sdk-go/verify/scitt"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -37,8 +38,6 @@ const (
 const (
 	preCredentials = middlewarev1.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS
 	preReturn      = middlewarev1.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_RETURN
-	allow          = middlewarev1.Decision_DECISION_ALLOW
-	deny           = middlewarev1.Decision_DECISION_DENY
 )
 
 type signCall struct {
@@ -107,21 +106,6 @@ func fullArtifacts() identity.Artifacts {
 	return identity.Artifacts{ReceiptBase64: receiptB64, StatusTokenBase64: tokenB64}
 }
 
-// evaluation builds a PRE_CREDENTIALS request for a POST with the given policy.
-func evaluation(t *testing.T, policy map[string]any, body []byte) *middlewarev1.HttpRequestEvaluation {
-	t.Helper()
-	return &middlewarev1.HttpRequestEvaluation{
-		Phase:   preCredentials,
-		Context: &middlewarev1.RequestContext{RequestId: "req-1", SandboxId: testSandbox},
-		Config:  structOf(t, policy),
-		Target: &middlewarev1.HttpRequestTarget{
-			Scheme: "https", Host: "tools.example.com", Port: 443, Method: "POST", Path: "/v1/do", Query: "x=1",
-		},
-		Headers: []*middlewarev1.HttpHeader{{Name: "dpop", Value: "smuggled"}},
-		Body:    body,
-	}
-}
-
 func signPolicy() map[string]any { return map[string]any{"identity": testIdentity} }
 
 func TestNewServiceRequiresLookup(t *testing.T) {
@@ -146,23 +130,43 @@ func TestConfigDefaults(t *testing.T) {
 	}
 }
 
+// peer is the metadata an OpenShell gateway or supervisor sends with Describe.
+func peer(major, minor uint32, supported, required []string) *extensionv1.PeerMetadata {
+	return &extensionv1.PeerMetadata{
+		ProtocolVersion:       &extensionv1.ProtocolVersion{Major: major, Minor: minor},
+		ImplementationName:    "openshell/gateway",
+		ImplementationVersion: "0.1.11",
+		SupportedCapabilities: supported,
+		RequiredCapabilities:  required,
+	}
+}
+
 func TestDescribe(t *testing.T) {
 	t.Parallel()
-	v1 := &extensionv1.ProtocolVersion{Major: 1}
+	contract := []string{CapabilityContract}
+	hooks := []string{CapabilityContract, CapabilityHTTPHooks}
 	tests := []struct {
-		name     string
-		gateway  *extensionv1.PeerMetadata
-		wantCode codes.Code
+		name    string
+		gateway *extensionv1.PeerMetadata
+		// wantErr is part of the FailedPrecondition message. Empty expects the
+		// manifest.
+		wantErr string
 	}{
-		{name: "protocol 1.0", gateway: &extensionv1.PeerMetadata{ProtocolVersion: v1}},
-		{name: "protocol 1.3 with supported requirement", gateway: &extensionv1.PeerMetadata{
-			ProtocolVersion: &extensionv1.ProtocolVersion{Major: 1, Minor: 3}, RequiredCapabilities: []string{CapabilityContract}}},
-		{name: "no gateway metadata", gateway: nil, wantCode: codes.FailedPrecondition},
-		{name: "protocol 2.0", gateway: &extensionv1.PeerMetadata{ProtocolVersion: &extensionv1.ProtocolVersion{Major: 2}},
-			wantCode: codes.FailedPrecondition},
-		{name: "unsupported requirement", gateway: &extensionv1.PeerMetadata{
-			ProtocolVersion: v1, RequiredCapabilities: []string{CapabilityContract, "openshell.websocket"}},
-			wantCode: codes.FailedPrecondition},
+		{name: "OpenShell with HTTP hooks", gateway: peer(1, 0, hooks, contract)},
+		{name: "later minor protocol version", gateway: peer(1, 3, hooks, contract)},
+		{name: "gateway that requires HTTP hooks", gateway: peer(1, 0, hooks, hooks)},
+		{name: "gateway with a capability this service does not know",
+			gateway: peer(1, 0, []string{CapabilityContract, CapabilityHTTPHooks, "openshell.supervisor-middleware.later"}, contract)},
+		{name: "no gateway metadata", wantErr: "gateway protocol version 0.0 is not supported (want 1.x)"},
+		{name: "protocol 2.0", gateway: peer(2, 0, hooks, contract), wantErr: "gateway protocol version 2.0 is not supported (want 1.x)"},
+		{name: "gateway requires an unknown capability", gateway: peer(1, 0, hooks, []string{CapabilityContract, "openshell.websocket"}),
+			wantErr: `gateway requires capability "openshell.websocket", which this middleware does not support`},
+		{name: "gateway without HTTP hooks", gateway: peer(1, 0, contract, contract),
+			wantErr: `gateway does not support capability "openshell.supervisor-middleware.http-hooks"; this middleware needs OpenShell v0.1.9 or later`},
+		{name: "gateway without the contract capability", gateway: peer(1, 0, []string{CapabilityHTTPHooks}, nil),
+			wantErr: `gateway does not support capability "openshell.supervisor-middleware.contract", which this middleware requires`},
+		{name: "gateway that lists no capability", gateway: peer(1, 0, nil, nil),
+			wantErr: `gateway does not support capability "openshell.supervisor-middleware.contract", which this middleware requires`},
 	}
 	cfg := Config{Audience: "urn:openshell:extension:middleware:ans", ImplementationVersion: "v0.1.0", RequestTimeout: 250 * time.Millisecond}
 	s := NewService(lookup{}, sandboxAuthorizer(testSandbox), nil, cfg, nil)
@@ -170,9 +174,9 @@ func TestDescribe(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			m, err := s.Describe(t.Context(), &middlewarev1.MiddlewareDescribeRequest{Gateway: tt.gateway})
-			if tt.wantCode != codes.OK {
-				if status.Code(err) != tt.wantCode {
-					t.Fatalf("Describe() error = %v, want code %v", err, tt.wantCode)
+			if tt.wantErr != "" {
+				if status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != tt.wantErr {
+					t.Fatalf("Describe() error = %v, want FailedPrecondition %q", err, tt.wantErr)
 				}
 				return
 			}
@@ -184,9 +188,12 @@ func TestDescribe(t *testing.T) {
 			}
 			ext := m.GetExtension()
 			if ext.GetProtocolVersion().GetMajor() != 1 || ext.GetProtocolVersion().GetMinor() != 0 ||
-				ext.GetImplementationName() != ImplementationName || ext.GetImplementationVersion() != "v0.1.0" ||
-				len(ext.GetSupportedCapabilities()) != 1 || ext.GetSupportedCapabilities()[0] != CapabilityContract {
+				ext.GetImplementationName() != ImplementationName || ext.GetImplementationVersion() != "v0.1.0" {
 				t.Fatalf("extension metadata = %v", ext)
+			}
+			if !slices.Equal(ext.GetSupportedCapabilities(), hooks) || !slices.Equal(ext.GetRequiredCapabilities(), hooks) {
+				t.Fatalf("capabilities = supported %v required %v, want %v for both: OpenShell selects HTTP hooks only for a service that requires them",
+					ext.GetSupportedCapabilities(), ext.GetRequiredCapabilities(), hooks)
 			}
 			if len(m.GetBindings()) != 1 {
 				t.Fatalf("bindings = %v", m.GetBindings())
@@ -202,7 +209,7 @@ func TestDescribe(t *testing.T) {
 	t.Run("no request timeout when unset", func(t *testing.T) {
 		t.Parallel()
 		m, err := NewService(lookup{}, sandboxAuthorizer(testSandbox), nil, Config{}, nil).Describe(t.Context(),
-			&middlewarev1.MiddlewareDescribeRequest{Gateway: &extensionv1.PeerMetadata{ProtocolVersion: v1}})
+			&middlewarev1.MiddlewareDescribeRequest{Gateway: peer(1, 0, hooks, contract)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -210,6 +217,69 @@ func TestDescribe(t *testing.T) {
 			t.Fatalf("request_timeout = %v, want unset", m.GetBindings()[0].GetRequestTimeout())
 		}
 	})
+}
+
+// TestDescribeLogsCaller checks that a Describe log line names who asked, so
+// an operator can tell a gateway's validation from a sandbox's supervisor.
+func TestDescribeLogsCaller(t *testing.T) {
+	t.Parallel()
+	current := peer(1, 0, []string{CapabilityContract, CapabilityHTTPHooks}, []string{CapabilityContract})
+	old := peer(1, 0, []string{CapabilityContract}, []string{CapabilityContract})
+	supervisor := &extauth.Caller{Kind: extauth.CallerSupervisor, SandboxID: testSandbox}
+	tests := []struct {
+		name      string
+		caller    *extauth.Caller
+		gateway   *extensionv1.PeerMetadata
+		wantLevel string
+		wantMsg   string
+		wantAttrs map[string]any
+		absent    []string
+	}{
+		{name: "supervisor", caller: supervisor, gateway: current, wantLevel: "INFO", wantMsg: "describe",
+			wantAttrs: map[string]any{"caller_kind": "supervisor", "sandbox_id": testSandbox}, absent: []string{"reason"}},
+		{name: "gateway", caller: &extauth.Caller{Kind: extauth.CallerGateway}, gateway: current, wantLevel: "INFO", wantMsg: "describe",
+			wantAttrs: map[string]any{"caller_kind": "gateway", "sandbox_id": ""}, absent: []string{"reason"}},
+		{name: "unauthenticated", gateway: current, wantLevel: "INFO", wantMsg: "describe",
+			absent: []string{"caller_kind", "sandbox_id", "reason"}},
+		{name: "rejected supervisor", caller: supervisor, gateway: old, wantLevel: "WARN", wantMsg: "describe rejected",
+			wantAttrs: map[string]any{"caller_kind": "supervisor", "sandbox_id": testSandbox,
+				"reason": `gateway does not support capability "openshell.supervisor-middleware.http-hooks"; this middleware needs OpenShell v0.1.9 or later`}},
+		{name: "rejected without authentication", gateway: old, wantLevel: "WARN", wantMsg: "describe rejected",
+			absent: []string{"caller_kind", "sandbox_id"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logs bytes.Buffer
+			s := NewService(lookup{}, sandboxAuthorizer(testSandbox), nil, Config{}, slog.New(slog.NewJSONHandler(&logs, nil)))
+			ctx := t.Context()
+			if tt.caller != nil {
+				ctx = extauth.ContextWithCaller(ctx, *tt.caller)
+			}
+
+			_, _ = s.Describe(ctx, &middlewarev1.MiddlewareDescribeRequest{Gateway: tt.gateway})
+
+			records := decodeLog(t, logs.String())
+			if len(records) != 1 {
+				t.Fatalf("logged %d lines, want 1:\n%s", len(records), logs.String())
+			}
+			rec := records[0]
+			if rec["level"] != tt.wantLevel || rec["msg"] != tt.wantMsg ||
+				rec["gateway"] != "openshell/gateway" || rec["gateway_version"] != "0.1.11" {
+				t.Errorf("log line = %v, want %s %q naming the gateway and its version", rec, tt.wantLevel, tt.wantMsg)
+			}
+			for key, value := range tt.wantAttrs {
+				if rec[key] != value {
+					t.Errorf("log line has %s = %v, want %v", key, rec[key], value)
+				}
+			}
+			for _, key := range tt.absent {
+				if _, ok := rec[key]; ok {
+					t.Errorf("log line carries %s = %v, want it absent", key, rec[key])
+				}
+			}
+		})
+	}
 }
 
 func TestValidateConfig(t *testing.T) {
@@ -266,296 +336,83 @@ func TestValidateConfig(t *testing.T) {
 	})
 }
 
-func TestEvaluateSignAttachesIdentity(t *testing.T) {
-	t.Parallel()
-	signer := &fakeSigner{}
-	ids := lookup{testIdentity: newIdentity(t, testIdentity, signer, fullArtifacts())}
-	var logs bytes.Buffer
-	s := NewService(ids, sandboxAuthorizer(testSandbox), nil, Config{}, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	body := []byte(`{"amount":1}`)
-
-	res, err := s.EvaluateHttpRequest(t.Context(), evaluation(t, signPolicy(), body))
+// declaredStrings parses the Go file at path and returns the value of every
+// string constant whose name starts with one of prefixes.
+func declaredStrings(t *testing.T, path string, prefixes ...string) map[string]string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 	if err != nil {
-		t.Fatalf("EvaluateHttpRequest() error = %v", err)
+		t.Fatalf("parse %s: %v", path, err)
 	}
-	if res.GetDecision() != allow || res.GetReasonCode() != "" || res.GetHasBody() {
-		t.Fatalf("result = %v", res)
-	}
-	wantWrites := map[string]string{pop.DPoPHeader: "proof-1", scitt.HeaderReceipt: receiptB64, scitt.HeaderStatusToken: tokenB64}
-	muts := res.GetHeaderMutations()
-	if len(muts) != len(wantWrites) {
-		t.Fatalf("mutations = %v", muts)
-	}
-	for i, name := range []string{pop.DPoPHeader, scitt.HeaderReceipt, scitt.HeaderStatusToken} {
-		w := muts[i].GetWrite()
-		if w.GetName() != name || w.GetValue() != wantWrites[name] ||
-			w.GetOnExisting() != middlewarev1.ExistingHeaderAction_EXISTING_HEADER_ACTION_OVERWRITE {
-			t.Fatalf("mutation %d = %v, want OVERWRITE %s", i, muts[i], name)
+	found := make(map[string]string)
+	ast.Inspect(file, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok {
+			return true
 		}
-	}
-	if len(res.GetFindings()) != 1 || res.GetFindings()[0].GetType() != FindingIdentityAttached ||
-		res.GetFindings()[0].GetCount() != 1 || res.GetFindings()[0].GetSeverity() != severityInfo {
-		t.Fatalf("findings = %v", res.GetFindings())
-	}
-	wantMeta := map[string]string{MetadataIdentity: testIdentity, MetadataAnsName: testAnsName, MetadataAgentID: testAgentID}
-	if got := res.GetMetadata(); len(got) != len(wantMeta) {
-		t.Fatalf("metadata = %v", got)
-	}
-	for k, v := range wantMeta {
-		if res.GetMetadata()[k] != v {
-			t.Errorf("metadata[%s] = %q, want %q", k, res.GetMetadata()[k], v)
+		for i, name := range spec.Names {
+			if i >= len(spec.Values) || !slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(name.Name, p) }) {
+				continue
+			}
+			lit, ok := spec.Values[i].(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				continue
+			}
+			value, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				t.Fatalf("%s: constant %s: %v", path, name.Name, err)
+			}
+			found[name.Name] = value
 		}
-	}
-	if len(signer.calls) != 1 || signer.calls[0].method != "POST" ||
-		signer.calls[0].url != "https://tools.example.com/v1/do" || signer.calls[0].digest != sha256.Sum256(body) {
-		t.Fatalf("signer calls = %+v", signer.calls)
-	}
-	if out := logs.String(); !strings.Contains(out, "request signed") || strings.Contains(out, "proof-1") ||
-		strings.Contains(out, "amount") || strings.Contains(out, receiptB64) {
-		t.Fatalf("log output leaks header or body content or lacks the decision: %s", out)
-	}
-
-	t.Run("bodyless request binds the empty digest", func(t *testing.T) {
-		t.Parallel()
-		res, err := s.EvaluateHttpRequest(t.Context(), evaluation(t, signPolicy(), nil))
-		if err != nil || res.GetDecision() != allow {
-			t.Fatalf("result = %v, %v", res, err)
-		}
-		signer.mu.Lock()
-		defer signer.mu.Unlock()
-		if last := signer.calls[len(signer.calls)-1]; last.digest != sha256.Sum256(nil) {
-			t.Fatalf("digest = %x, want empty-content digest", last.digest)
-		}
+		return true
 	})
+	return found
 }
 
-func TestEvaluateStrip(t *testing.T) {
-	t.Parallel()
-	signer := &fakeSigner{}
-	ids := lookup{testIdentity: newIdentity(t, testIdentity, signer, fullArtifacts())}
-	s := NewService(ids, sandboxAuthorizer(testSandbox), nil, Config{}, nil)
-	res, err := s.EvaluateHttpRequest(t.Context(), evaluation(t, map[string]any{"mode": "strip"}, []byte("x")))
-	if err != nil || res.GetDecision() != allow {
-		t.Fatalf("result = %v, %v", res, err)
-	}
-	want := []string{pop.DPoPHeader, scitt.HeaderReceipt, scitt.HeaderStatusToken}
-	if len(res.GetHeaderMutations()) != len(want) {
-		t.Fatalf("mutations = %v", res.GetHeaderMutations())
-	}
-	for i, m := range res.GetHeaderMutations() {
-		if m.GetRemove().GetName() != want[i] || m.GetWrite() != nil {
-			t.Fatalf("mutation %d = %v, want remove %s", i, m, want[i])
-		}
-	}
-	if len(res.GetFindings()) != 1 || res.GetFindings()[0].GetType() != FindingIdentityStripped || len(res.GetMetadata()) != 0 {
-		t.Fatalf("findings = %v metadata = %v", res.GetFindings(), res.GetMetadata())
-	}
-	if len(signer.calls) != 0 {
-		t.Fatal("strip mode signed")
-	}
-}
-
-func TestEvaluateDenies(t *testing.T) {
-	t.Parallel()
-	okID := newIdentity(t, testIdentity, &fakeSigner{}, fullArtifacts())
-	noToken := newIdentity(t, "no-token", &fakeSigner{}, identity.Artifacts{ReceiptBase64: receiptB64})
-	noReceipt := newIdentity(t, "no-receipt", &fakeSigner{}, identity.Artifacts{StatusTokenBase64: tokenB64})
-	brokenSigner := newIdentity(t, "broken", &fakeSigner{err: errors.New("hsm offline")}, fullArtifacts())
-	ids := lookup{testIdentity: okID, "no-token": noToken, "no-receipt": noReceipt, "broken": brokenSigner}
-	supervisorOther := extauth.ContextWithCaller(t.Context(), extauth.Caller{Kind: extauth.CallerSupervisor, SandboxID: "sb-other"})
-
-	tests := []struct {
-		name     string
-		ctx      context.Context
-		vet      vetting.Verifier
-		mutate   func(e *middlewarev1.HttpRequestEvaluation)
-		policy   map[string]any
-		wantCode string
-	}{
-		{name: "pre-return phase", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Phase = preReturn }, wantCode: ReasonUnsupportedPhase},
-		{name: "unspecified phase", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Phase = 0 }, wantCode: ReasonUnsupportedPhase},
-		{name: "supervisor for another sandbox", ctx: supervisorOther, wantCode: ReasonCallerSandboxMismatch},
-		{name: "absent config", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Config = nil }, wantCode: ReasonPolicyInvalid},
-		{name: "unknown policy key", policy: map[string]any{"identity": testIdentity, "extra": "x"}, wantCode: ReasonPolicyInvalid},
-		{name: "destination policy without vetting", policy: map[string]any{"identity": testIdentity, "destination_policy": "observe"},
-			wantCode: ReasonPolicyInvalid},
-		{name: "absent target", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Target = nil }, wantCode: ReasonTargetInvalid},
-		{name: "empty method", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Target.Method = "" }, wantCode: ReasonTargetInvalid},
-		{name: "unsupported scheme", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Target.Scheme = "ftp" }, wantCode: ReasonTargetInvalid},
-		{name: "empty host", mutate: func(e *middlewarev1.HttpRequestEvaluation) { e.Target.Host = "" }, wantCode: ReasonTargetInvalid},
-		{name: "unknown identity", policy: map[string]any{"identity": "ghost"}, wantCode: ReasonIdentityUnknown},
-		{name: "status token unavailable", policy: map[string]any{"identity": "no-token"}, wantCode: ReasonStatusTokenUnavailable},
-		{name: "receipt unavailable", policy: map[string]any{"identity": "no-receipt"}, wantCode: ReasonReceiptUnavailable},
-		{name: "signer failure", policy: map[string]any{"identity": "broken"}, wantCode: ReasonSignFailed},
-		{name: "unregistered destination under require", vet: &fakeVerifier{verdict: vetting.Verdict{Status: vetting.StatusUnregistered}},
-			policy: map[string]any{"identity": testIdentity, "destination_policy": "require_registered"}, wantCode: vetting.ReasonUnregistered},
-		{name: "revoked destination under require", vet: &fakeVerifier{verdict: vetting.Verdict{Status: vetting.StatusRevoked}},
-			policy: map[string]any{"mode": "strip", "destination_policy": "require_registered"}, wantCode: vetting.ReasonRevoked},
-		{name: "unknown destination under require", vet: &fakeVerifier{verdict: vetting.Verdict{Status: vetting.StatusUnknown}},
-			policy: map[string]any{"identity": testIdentity, "destination_policy": "require_registered"}, wantCode: vetting.ReasonUnverified},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			ctx := tt.ctx
-			if ctx == nil {
-				ctx = t.Context()
-			}
-			policy := tt.policy
-			if policy == nil {
-				policy = signPolicy()
-			}
-			e := evaluation(t, policy, []byte("body"))
-			if tt.mutate != nil {
-				tt.mutate(e)
-			}
-			s := NewService(ids, sandboxAuthorizer(testSandbox), tt.vet, Config{}, nil)
-			res, err := s.EvaluateHttpRequest(ctx, e)
-			if err != nil {
-				t.Fatalf("EvaluateHttpRequest() error = %v", err)
-			}
-			if res.GetDecision() != deny || res.GetReasonCode() != tt.wantCode || res.GetReason() == "" {
-				t.Fatalf("result = %v, want DENY %s with a reason", res, tt.wantCode)
-			}
-			if len(res.GetHeaderMutations()) != 0 {
-				t.Fatalf("DENY carries mutations: %v", res.GetHeaderMutations())
-			}
-		})
-	}
-}
-
-func TestEvaluateCallerBinding(t *testing.T) {
-	t.Parallel()
-	ids := lookup{testIdentity: newIdentity(t, testIdentity, &fakeSigner{}, fullArtifacts())}
-	tests := []struct {
-		name     string
-		caller   *extauth.Caller
-		require  bool
-		wantCode string
-	}{
-		{name: "unauthenticated in insecure mode"},
-		{name: "unauthenticated when authentication is required", require: true, wantCode: ReasonCallerUnauthenticated},
-		{name: "supervisor for this sandbox", caller: &extauth.Caller{Kind: extauth.CallerSupervisor, SandboxID: testSandbox}, require: true},
-		{name: "supervisor for another sandbox", caller: &extauth.Caller{Kind: extauth.CallerSupervisor, SandboxID: "sb-other"},
-			wantCode: ReasonCallerSandboxMismatch},
-		{name: "gateway", caller: &extauth.Caller{Kind: extauth.CallerGateway}, wantCode: ReasonCallerNotSupervisor},
-		{name: "unknown kind", caller: &extauth.Caller{Kind: "operator", SandboxID: testSandbox}, wantCode: ReasonCallerNotSupervisor},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			ctx := t.Context()
-			if tt.caller != nil {
-				ctx = extauth.ContextWithCaller(ctx, *tt.caller)
-			}
-			s := NewService(ids, sandboxAuthorizer(testSandbox), nil, Config{RequireAuthenticatedCaller: tt.require}, nil)
-			res, err := s.EvaluateHttpRequest(ctx, evaluation(t, signPolicy(), nil))
-			if err != nil {
-				t.Fatalf("EvaluateHttpRequest() error = %v", err)
-			}
-			if tt.wantCode == "" {
-				if res.GetDecision() != allow {
-					t.Fatalf("result = %v, want ALLOW", res)
-				}
-				return
-			}
-			if res.GetDecision() != deny || res.GetReasonCode() != tt.wantCode {
-				t.Fatalf("result = %v, want DENY %s", res, tt.wantCode)
-			}
-		})
-	}
-}
-
-func TestEvaluateDestinationVetting(t *testing.T) {
-	t.Parallel()
-	ids := lookup{testIdentity: newIdentity(t, testIdentity, &fakeSigner{}, fullArtifacts())}
-	budget := 75 * time.Millisecond
-	tests := []struct {
-		name       string
-		status     vetting.Status
-		policy     string
-		wantWait   time.Duration
-		wantDeny   bool
-		confidence string
-		severity   string
-	}{
-		{name: "registered under require", status: vetting.StatusRegistered, policy: "require_registered", wantWait: budget,
-			confidence: confidenceHigh, severity: severityInfo},
-		{name: "exempt under require", status: vetting.StatusExempt, policy: "require_registered", wantWait: budget,
-			confidence: confidenceHigh, severity: severityInfo},
-		{name: "unregistered under observe", status: vetting.StatusUnregistered, policy: "observe", wantWait: 0,
-			confidence: confidenceHigh, severity: severityMedium},
-		{name: "untrusted tl under observe", status: vetting.StatusUntrustedTL, policy: "observe", wantWait: 0,
-			confidence: confidenceHigh, severity: severityMedium},
-		{name: "below threshold under observe", status: vetting.StatusBelowThreshold, policy: "observe", wantWait: 0,
-			confidence: confidenceHigh, severity: severityMedium},
-		{name: "error under observe", status: vetting.StatusError, policy: "observe", wantWait: 0,
-			confidence: confidenceLow, severity: severityLow},
-		{name: "unknown under observe", status: vetting.StatusUnknown, policy: "observe", wantWait: 0,
-			confidence: confidenceLow, severity: severityLow},
-		{name: "unregistered under require", status: vetting.StatusUnregistered, policy: "require_registered", wantWait: budget,
-			wantDeny: true, confidence: confidenceHigh, severity: severityMedium},
-		{name: "unmapped status", status: vetting.Status(99), policy: "observe", wantWait: 0,
-			confidence: confidenceHigh, severity: severityMedium},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			vet := &fakeVerifier{verdict: vetting.Verdict{Status: tt.status, Detail: "test"}}
-			s := NewService(ids, sandboxAuthorizer(testSandbox), vet, Config{VettingBudget: budget}, nil)
-			policy := map[string]any{"identity": testIdentity, "destination_policy": tt.policy}
-			res, err := s.EvaluateHttpRequest(t.Context(), evaluation(t, policy, nil))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(vet.hosts) != 1 || vet.hosts[0] != "tools.example.com" || vet.waits[0] != tt.wantWait {
-				t.Fatalf("lookup args = %v %v, want host tools.example.com wait %v", vet.hosts, vet.waits, tt.wantWait)
-			}
-			wantType := FindingDestinationPrefix + tt.status.String()
-			var found *middlewarev1.Finding
-			for _, f := range res.GetFindings() {
-				if f.GetType() == wantType {
-					found = f
-				}
-			}
-			if found == nil || found.GetConfidence() != tt.confidence || found.GetSeverity() != tt.severity {
-				t.Fatalf("findings = %v, want %s %s/%s", res.GetFindings(), wantType, tt.confidence, tt.severity)
-			}
-			if res.GetMetadata()[MetadataDestinationStatus] != tt.status.String() {
-				t.Fatalf("metadata = %v", res.GetMetadata())
-			}
-			if tt.wantDeny {
-				if res.GetDecision() != deny || res.GetReasonCode() != vetting.ReasonUnregistered {
-					t.Fatalf("result = %v, want DENY %s", res, vetting.ReasonUnregistered)
-				}
-				return
-			}
-			if res.GetDecision() != allow || len(res.GetFindings()) != 2 || res.GetMetadata()[MetadataIdentity] != testIdentity {
-				t.Fatalf("result = %v, want ALLOW with identity and destination findings", res)
-			}
-		})
-	}
-}
-
+// TestReasonCodeGrammar holds every reason code this service can send to
+// OpenShell's grammar. A code outside it turns a denial into a stage failure.
+// The codes are read from the source, so one added later is checked too.
 func TestReasonCodeGrammar(t *testing.T) {
 	t.Parallel()
 	grammar := regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	check := func(code string) {
-		if !grammar.MatchString(code) {
-			t.Errorf("%q does not match the reason_code grammar", code)
-		}
+	sources := []struct {
+		path     string
+		prefixes []string
+		// has are constants the parse must have found, the first and last
+		// reason codes of the file among them.
+		has []string
+		min int
+	}{
+		{path: "reasons.go", prefixes: []string{"Reason", "Finding"}, min: 18,
+			has: []string{"ReasonUnsupportedPhase", "ReasonBodyUnavailable", "FindingIdentityAttached", "FindingDestinationPrefix"}},
+		{path: "../vetting/verdict.go", prefixes: []string{"Reason"}, min: 5, has: []string{"ReasonUnregistered", "ReasonUnverified"}},
 	}
-	for _, code := range []string{
-		ReasonUnsupportedPhase, ReasonCallerUnauthenticated, ReasonCallerNotSupervisor, ReasonCallerSandboxMismatch,
-		ReasonPolicyInvalid, ReasonTargetInvalid, ReasonIdentityUnknown,
-		ReasonStatusTokenUnavailable, ReasonReceiptUnavailable, ReasonSignFailed,
-		vetting.ReasonUnregistered, vetting.ReasonRevoked, vetting.ReasonUntrustedTL, vetting.ReasonBelowThreshold, vetting.ReasonUnverified,
-		FindingIdentityAttached, FindingIdentityStripped,
-	} {
-		check(code)
+	for _, src := range sources {
+		t.Run(src.path, func(t *testing.T) {
+			t.Parallel()
+			found := declaredStrings(t, src.path, src.prefixes...)
+			if len(found) < src.min {
+				t.Fatalf("found %d constants in %s, want at least %d: %v", len(found), src.path, src.min, found)
+			}
+			for _, name := range src.has {
+				if _, ok := found[name]; !ok {
+					t.Errorf("constant %s was not found in %s", name, src.path)
+				}
+			}
+			for name, value := range found {
+				if name == "FindingDestinationPrefix" {
+					continue
+				}
+				if !grammar.MatchString(value) {
+					t.Errorf("%s = %q does not match the reason_code grammar", name, value)
+				}
+			}
+		})
 	}
 	for _, st := range []vetting.Status{vetting.StatusUnknown, vetting.StatusRegistered, vetting.StatusUnregistered, vetting.StatusRevoked,
 		vetting.StatusUntrustedTL, vetting.StatusBelowThreshold, vetting.StatusError, vetting.StatusExempt} {
-		check(FindingDestinationPrefix + st.String())
+		if code := FindingDestinationPrefix + st.String(); !grammar.MatchString(code) {
+			t.Errorf("%q does not match the reason_code grammar", code)
+		}
 	}
 }

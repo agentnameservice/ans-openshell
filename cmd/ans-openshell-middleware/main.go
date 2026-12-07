@@ -16,7 +16,6 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/agentnameservice/ans-openshell/gen/openshell/middlewarev1"
 	"github.com/agentnameservice/ans-openshell/internal/config"
 	"github.com/agentnameservice/ans-openshell/internal/extauth"
 	"github.com/agentnameservice/ans-openshell/internal/grpcserver"
@@ -34,6 +33,11 @@ const (
 	defaultHealthListen = ":8081"
 	healthCheckInterval = 5 * time.Second
 	drainDelay          = 3 * time.Second
+	// maxStreamsPerConnection bounds what one connection can hold open.
+	// OpenShell admits at most 320 hook requests at once for each supervisor,
+	// 64 that buffer a body and 256 that stream one, so a healthy supervisor
+	// stays under it.
+	maxStreamsPerConnection = 512
 )
 
 type fileConfig struct {
@@ -132,19 +136,20 @@ func serve(ctx context.Context, cfg fileConfig, logger *slog.Logger) error {
 		vet = vetSvc
 	}
 
+	svc := middleware.NewService(registry, authz, vet, serviceConfig(cfg), logger)
 	srv, err := grpcserver.New(ctx, grpcserver.Options{
-		Listen:       cfg.Listen,
-		HealthListen: cfg.HealthListen,
-		TLS:          cfg.TLS,
-		Unary:        []grpc.UnaryServerInterceptor{auth.UnaryInterceptor()},
-		Stream:       []grpc.StreamServerInterceptor{auth.StreamInterceptor()},
-		DrainDelay:   drainDelay,
+		Listen:               cfg.Listen,
+		HealthListen:         cfg.HealthListen,
+		TLS:                  cfg.TLS,
+		Unary:                svc.UnaryInterceptors(auth.UnaryInterceptor()),
+		Stream:               []grpc.StreamServerInterceptor{auth.StreamInterceptor()},
+		DrainDelay:           drainDelay,
+		MaxConcurrentStreams: maxStreamsPerConnection,
 	}, logger)
 	if err != nil {
 		return err
 	}
-	svc := middleware.NewService(registry, authz, vet, serviceConfig(cfg), logger)
-	middlewarev1.RegisterSupervisorMiddlewareServer(srv.Registrar(), svc)
+	svc.Register(srv.Registrar())
 	go srv.WatchReadiness(ctx, healthCheckInterval, readinessProbe(ctx, registry, auth, logger))
 	logger.InfoContext(ctx, "ans-openshell-middleware starting",
 		"version", version, "identities", registry.Names(), "vetting", vet != nil)
