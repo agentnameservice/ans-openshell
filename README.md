@@ -174,8 +174,9 @@ A signed request holds its whole body in the middleware until the proof is minte
 twice: the gRPC message and its decoded copy. A body is at most the smaller of the registration's
 `max_payload_bytes` and the service's own `max_payload_bytes` (4 MiB by default). OpenShell runs
 at most 64 such requests at once for each sandbox supervisor, so one busy supervisor sending
-4 MiB bodies can hold 64 x 4 MiB x 2 = 512 MiB in the middleware. Size the memory limit for the
-supervisors that are busy at the same time, or lower `max_payload_bytes`. OpenShell documents
+4 MiB bodies can hold 64 x 4 MiB x 2 = 512 MiB in the middleware. The Helm chart's default
+memory limit of 1 GiB covers one such supervisor. Raise it for each further supervisor that is
+busy at the same time, or lower `max_payload_bytes`. OpenShell documents
 that a request that finds no free slot waits and gets `503` if none frees up in time.
 
 The service accepts at most 512 open RPCs on one connection. OpenShell admits at most 320 hook
@@ -267,8 +268,17 @@ The Helm values below were not run.
 
 ### Rollback
 
-Put the 0.1.x build back and restart the gateway. In the run every sandbox was signed again
-over the old RPC after the restart, including one created under this release.
+Put the 0.1.x build back and restart the gateway. 0.1.x needs an OpenShell release that still
+serves the old request RPC, which OpenShell removes in 0.2.0. The run used ans-openshell v0.1.2
+on OpenShell v0.1.11 with the Docker driver: every sandbox was signed again over the old RPC
+after the restart, including one created under this release.
+
+That result holds where the gateway restarts every supervisor, as in
+[The upgrade](#the-upgrade). The Kubernetes driver does not (from OpenShell's source, not run):
+there, a supervisor that read this release's manifest keeps calling the hook RPC, which 0.1.x
+does not serve, so its matched requests stay blocked as described below. Recreate those
+sandboxes, and approve each new ID in `sandbox_identities` (and in the hydrator's
+`sandbox_uids` if it maps by UID).
 
 Between the swap and the restart, a sandbox is blocked with `403`, `error: middleware_failed`,
 `failure_code: middleware_lifecycle_violation`. The run read this for a `fail_closed` sandbox and
