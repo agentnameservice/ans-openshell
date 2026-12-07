@@ -7,14 +7,16 @@
 # are called from smoke.sh at the points marked there; nothing here runs on
 # its own.
 #
-# Checks added, continuing smoke.sh's numbering:
-#   6. OCSF JSON export is live for the sandbox before the first request;
-#   7. a request the policy does not allow is denied by the supervisor and
-#      never reaches the callee;
-#   8. the collected records all carry the gateway-issued sandbox id and hold
-#      exactly the policy decisions the run made;
-#   9. the hydrator computes the expected score from them and imports it;
-#  10. the Trust Index lists the score on the agent at weight 0.
+# Checks added, in order:
+#   - export live: OCSF JSON export is live for the sandbox before the first
+#     request;
+#   - policy-denied request: a request the policy does not allow is denied by
+#     the supervisor and never reaches the callee;
+#   - attributable records: the collected records all carry the gateway-issued
+#     sandbox id and hold exactly the policy decisions the run made;
+#   - hydrator score: the hydrator computes a score from them and imports it;
+#   - Trust Index read-back: the Trust Index lists the score on the agent at
+#     weight 0.
 #
 # Requires from smoke.sh: ROOT, EXAMPLE_DIR, WORK, BIN, LOG_DIR, CLI,
 #   DOCKER_SANDBOX_LABEL, SANDBOX_NAME, SANDBOX_ID, AGENT_ID, ANS_NAME,
@@ -106,7 +108,8 @@ YAML
 # authorized_decisions: how many requests the approved sandbox has made, each
 # of which the supervisor logged as one L7 policy decision whatever the
 # verdict. smoke.sh journals every sandbox_curl in requests.log, so the count
-# never depends on which checks ran or how often check 1 retried.
+# never depends on which checks ran or how often the authorized-sandbox check
+# retried.
 authorized_decisions() {
   grep -c "^$SANDBOX_NAME " "$LOG_DIR/requests.log" 2>/dev/null || printf '0'
 }
@@ -181,10 +184,11 @@ l7_decisions() {
   ocsf_payloads "$1" | jq -r 'select((.message // "") | startswith("L7_REQUEST ")) | .message'
 }
 
-# 6. The supervisor applies ocsf_json_enabled on its first settings poll, so a
-# sandbox created after the global set exports from its first request. This
-# proves it before any request is made: records the sandbox exec produces
-# (SSH activity, no HTTP decision) must appear in the supervisor's log.
+# Export live: the supervisor applies ocsf_json_enabled on its first settings
+# poll, so a sandbox created after the global set exports from its first
+# request. This proves it before any request is made: records the sandbox exec
+# produces (SSH activity, no HTTP decision) must appear in the supervisor's
+# log.
 trust_index_check_export_live() {
   local container count deadline=$((SECONDS + 60))
   container="$(supervisor_container "$SANDBOX_NAME")"
@@ -202,9 +206,10 @@ trust_index_check_export_live() {
   fail "no OCSF JSON record from the supervisor within 60 s; settings: $(run_bounded 30 "${CLI[@]}" settings get --global --json 2>&1 | tr '\n' ' '); toggles: $(run_bounded 30 docker logs "$container" 2>&1 | grep -c 'OCSF JSONL logging toggled' || true); log lines: $(run_bounded 30 docker logs "$container" 2>&1 | wc -l | tr -d ' ')"
 }
 
-# 7. A request the policy does not allow (the policy allows POST /v1/tasks
-# only) is denied by the supervisor itself; no middleware runs and the callee
-# is never reached. This is the run's one denied decision.
+# Policy-denied request: a request the policy does not allow (the policy
+# allows POST /v1/tasks only) is denied by the supervisor itself; no
+# middleware runs and the callee is never reached. This is the run's one
+# denied decision.
 trust_index_check_policy_denied() {
   local out status body lines_before
   lines_before="$(wc -l <"$LOG_DIR/callee.log")"
@@ -217,9 +222,9 @@ trust_index_check_policy_denied() {
   check "policy-denied request is blocked by the supervisor and the callee is not reached"
 }
 
-# 8. Collect the supervisor's records once every decision the run made is in
-# them, and prove they are attributable: each carries the gateway-issued
-# sandbox id, and the decisions are exactly the run's requests.
+# Attributable records: collect the supervisor's records once every decision
+# the run made is in them, and prove they are attributable: each carries the
+# gateway-issued sandbox id, and the decisions are exactly the run's requests.
 trust_index_check_records() {
   local expected allowed
   expected="$(authorized_decisions)"
@@ -248,11 +253,11 @@ trust_index_check_records() {
   check "supervisor OCSF export carries $expected policy decisions, every record attributed to sandbox $SANDBOX_ID"
 }
 
-# 9. The hydrator reads the collected records, scores the agent and imports
-# the score. The counts are asserted exactly; the score itself is the
-# hydrator's to compute (its formula is pinned by its unit tests and may be
-# recalibrated), so it is read from the evidence and carried to check 10,
-# which proves the Trust Index shows what was imported.
+# Hydrator score: the hydrator reads the collected records, scores the agent
+# and imports the score. The counts are asserted exactly; the score itself is
+# the hydrator's to compute (its formula is pinned by its unit tests and may
+# be recalibrated), so it is read from the evidence and carried to the
+# read-back check, which proves the Trust Index shows what was imported.
 trust_index_check_hydrator() {
   local allowed evidence="$LOG_DIR/activity-evidence.jsonl"
   allowed=$(($(authorized_decisions) - 1))
@@ -273,9 +278,10 @@ trust_index_check_hydrator() {
   check "hydrator scores $EXPECTED_SCORE from $allowed allowed and 1 denied decision and imports it"
 }
 
-# 10. The Trust Index shows the score on the agent's trust evaluation, listed
-# under the behavior dimension at weight 0: visible, contributing nothing to
-# trust decisions, the rollout state docs/hydrator-activity.md asks for.
+# Trust Index read-back: the Trust Index shows the score on the agent's trust
+# evaluation, listed under the behavior dimension at weight 0: visible,
+# contributing nothing to trust decisions, the rollout state
+# docs/hydrator-activity.md asks for.
 trust_index_check_readback() {
   local body
   body="$(run_bounded 30 curl -sS --max-time 20 "$TRUST_INDEX_URL/v1/ans/registered-agents/$AGENT_ID")" \

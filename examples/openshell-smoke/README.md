@@ -3,8 +3,8 @@
 Runs `ans-openshell-middleware` and `ans-reference-callee` against a real OpenShell gateway,
 supervisor and sandbox, and asserts the identity guarantees the middleware makes. The in-process
 demo (`make demo`) plays the supervisor itself; this test shows what only a real runtime can:
-that OpenShell invokes the service, applies its header mutations before the request leaves,
-and blocks the request when the service is down.
+that OpenShell invokes the service over HTTP hooks, applies its header mutations before the
+request leaves, and blocks the request when the service is down.
 
 > OpenShell's supervisor-middleware contract is a research preview upstream and may change.
 > The test pins one OpenShell release, and one agent-trust-discovery release for the behavior
@@ -30,7 +30,9 @@ make openshell-smoke
    repository holds no key material and the production transparency log is never contacted.
 4. Starts the callee, the middleware (TLS, gateway JWTs verified) and an OpenShell gateway on
    the Docker driver with the middleware registered under
-   `binding_policy = "allowlist"` and `bindings = ["http_request_pre_credentials"]`.
+   `binding_policy = "allowlist"` and `bindings = ["http_request_pre_credentials"]`, and
+   confirms from `gateway info` that the middleware requires the HTTP hooks capability, which
+   is what makes OpenShell call it over hooks.
 5. Creates a sandbox with [policy.template.yaml](policy.template.yaml), reads its
    gateway-issued id, approves exactly that id for the identity in the middleware's
    `sandbox_identities`, and restarts the middleware.
@@ -41,9 +43,15 @@ make openshell-smoke
 |-------|----------------------|
 | Authorized sandbox | A plain `POST /v1/tasks` from the workload reaches the callee signed; the callee returns the operator-assigned ANS name and agent id. |
 | Forged identity headers | `DPoP`, `X-SCITT-Receipt` and `X-ANS-Status-Token` set by the workload are overwritten; the callee still verifies the assigned identity. |
-| Unsigned direct request | A request to the callee that bypasses OpenShell is rejected with `401`, and the callee logs the rejection. This arms the sentinel the next two checks use. |
+| No body | A `POST /v1/tasks` without a body is signed over the empty body; the callee verifies the assigned identity and reports zero body bytes. |
+| Unsigned direct request | A request to the callee that bypasses OpenShell is rejected with `401`, and the callee logs the rejection. This arms the sentinel the checks below use. |
 | Unapproved sandbox | A second sandbox whose id is not in `sandbox_identities` gets `403 middleware_denied` with reason `ans_identity_unauthorized`; the callee's log does not grow, so it never saw the request. |
 | Middleware unavailable | With the middleware stopped, the request gets `403 middleware_failed` (`on_error: fail_closed`); the callee's log does not grow. |
+| Encoded body | A request with `Content-Encoding: gzip` gets `403 middleware_denied` with reason `ans_body_encoded`: OpenShell hands an encoded body to no middleware, so the proof could not bind it. The callee's log does not grow. |
+| Placeholder header | A request whose `DPoP` header carries a credential placeholder gets `403 middleware_failed` with failure code `header_mutation_protected_header`: OpenShell hides such a header from the middleware and refuses the overwrite. The callee's log does not grow. |
+
+The last two checks run after the behavior checks below when `--with-trust-index` is set, because
+a middleware denial in the approved sandbox's records makes the hydrator withhold its score.
 
 Replay and body tampering are covered by the verifier's own tests and by `make demo`, and are
 reported there, not here.
@@ -62,9 +70,10 @@ turns on OpenShell's OCSF JSON export for the run's sandboxes. The Trust Index l
 registration this repository ships for operators,
 [deploy/examples/trust-index-score-signals.yaml](../../deploy/examples/trust-index-score-signals.yaml),
 and a profile that names only that signal, at weight 0. Right after the sandbox is created the
-run proves the export is live, so that check prints before the identity checks; after them it
-makes one request the policy does not allow, collects the supervisor's OCSF records, scores them
-with the hydrator built from this checkout and reads the score back. Five more checks:
+run proves the export is live, so that check prints before the identity checks; after the
+middleware-unavailable check it makes one request the policy does not allow, collects the
+supervisor's OCSF records, scores them with the hydrator built from this checkout and reads the
+score back. Five more checks:
 
 | Check | Expected observation |
 |-------|----------------------|
