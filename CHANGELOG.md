@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/agentnameservice/ans-openshell/compare/v0.2.0...v0.2.1) (2026-12-15)
+
+
+### Miscellaneous
+
+* **deps:** Bump google.golang.org/grpc ([#37](https://github.com/agentnameservice/ans-openshell/issues/37)) ([eb718e2](https://github.com/agentnameservice/ans-openshell/commit/eb718e22bbd57b84fc7e29e640d6ecbb8384d17b))
+* **deps:** Bump googleapis/release-please-action ([#38](https://github.com/agentnameservice/ans-openshell/issues/38)) ([68abb00](https://github.com/agentnameservice/ans-openshell/commit/68abb00c41b06e1ab6fc1e90185bbec58394f0b8))
+
 ## [0.2.0](https://github.com/agentnameservice/ans-openshell/compare/v0.1.2...v0.2.0) (2026-12-07)
 
 
